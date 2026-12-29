@@ -29,15 +29,12 @@ It never submits applications or messages anyone for you.
 
 ## Install
 
-Copy the folder into your Claude Code skills directory:
+Copy this folder into your skills folder and restart Claude Code:
 
-```bash
-# macOS / Linux
-git clone https://github.com/<you>/max-resume ~/.claude/skills/max-resume
+- macOS and Linux: `~/.claude/skills/max-resume`
+- Windows: `%USERPROFILE%\.claude\skills\max-resume`
 
-# Windows (PowerShell)
-git clone https://github.com/<you>/max-resume $HOME\.claude\skills\max-resume
-```
+To use it with the job search, Telegram approvals and form filling, get the whole [JobHunt](https://github.com/parthmax2/JobHunt) project.
 
 Then, in Claude Code, type `/max-resume`, or just ask:
 
@@ -56,7 +53,7 @@ At the start it asks for (or defaults) the page limit, pass score, paper size (A
 
 ## Requirements
 
-- Python 3.9+. `pypdf` is optional but improves PDF checks: `pip install pypdf`.
+- Python 3.9+. The `pypdf` package is optional but improves PDF checks.
 - A LaTeX engine to compile PDFs. [tectonic](https://tectonic-typesetting.github.io) is recommended because it's a single binary that downloads only what it needs. MiKTeX and TeX Live also work.
 - Optional: the `gh` CLI for faster GitHub lookups.
 

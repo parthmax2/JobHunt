@@ -70,6 +70,14 @@ It starts in test mode, so approved emails go to your own inbox until you switch
 - **[job-hunt](job-hunt/README.md)** runs the daily search: companies, contacts, messages, follow-ups, forms and tracking.
 - **[max-resume](max-resume/README.md)** builds a fact-checked career profile, then a tailored resume for each job. It works for any profession.
 
+Only want the resume skill? Install it on its own, in Claude Code, Codex and other agents:
+
+```bash
+npx skills add parthmax2/JobHunt --skill max-resume
+```
+
+job-hunt needs the whole project, so clone the repo for that one.
+
 ## What it never does
 
 - Send a message you haven't approved

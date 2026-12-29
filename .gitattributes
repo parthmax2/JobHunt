@@ -1,6 +1,2 @@
-* text=auto eol=lf
-*.webp binary
-*.pdf binary
-*.jpg binary
-*.gif binary
-*.mp4 binary
+# Keep every file exactly as committed, on every system.
+* -text
