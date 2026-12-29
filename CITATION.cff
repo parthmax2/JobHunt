@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use JobHunt, please cite it as below."
+title: "JobHunt: AI job search assistant for AI engineers"
+type: software
+authors:
+  - family-names: Pathak
+    given-names: Saksham
+    alias: parthmax2
+repository-code: "https://github.com/parthmax2/JobHunt"
+license: MIT

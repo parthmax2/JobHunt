@@ -1,0 +1,226 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Job hunt</title><link rel="icon" type="image/webp" href="/icon.webp">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0c0d);--card:light-dark(#fff,#131315);--ink:light-dark(#0b0b0c,#f3f3f4);--dim:light-dark(#5f6166,#a2a4aa);--line:light-dark(#dfe0e3,#2b2c30);--hover:light-dark(#f4f4f5,#1d1d20);--on:light-dark(#0b0b0c,#f3f3f4);--onink:light-dark(#fff,#0b0b0c);--warn:light-dark(#8a5200,#f0b95f);--bad:light-dark(#b3261e,#f29a92)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+aside{border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;overflow:auto}
+.brand{display:flex;gap:11px;align-items:center;padding:14px 20px;font-size:17px;font-weight:650;height:65px}
+.mark{width:36px;height:36px;display:block}
+nav{display:grid;gap:4px;padding:10px 12px}nav a{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:500}
+nav a span{flex:1}nav a:hover{background:var(--hover)}nav a[aria-current]{background:var(--on);color:var(--onink)}nav b{font-weight:500;font-size:13px;font-variant-numeric:tabular-nums}
+.me{margin-top:auto;border-top:1px solid var(--line);padding:14px 16px;display:flex;gap:11px;align-items:center}.me label{flex:1;min-width:0}.me select{width:100%;border:0;padding:2px 0;background:var(--bg);font-weight:600}
+.face{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--hover);display:grid;place-items:center;font-size:13px;font-weight:650;flex:none}
+.bar{height:65px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 clamp(16px,3vw,36px)}.bar strong{margin-right:auto;font-size:16px;font-weight:600}
+.icon{width:40px;height:40px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);border-radius:9px}.icon:hover,.btn:hover{background:var(--hover)}
+.pill{border:1px dashed var(--dim);border-radius:99px;padding:2px 10px;font-size:13px;color:var(--dim);white-space:nowrap}
+main{padding:32px clamp(16px,3vw,36px) 60px;max-width:1360px;margin:auto}
+h1{font-size:29px;line-height:1.25;margin:0;letter-spacing:-.022em;font-weight:650}.sub{color:var(--dim);margin:4px 0 26px;font-size:16px}h2{font-size:16px;font-weight:600;margin:28px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:start}.wide{grid-column:span 2}
+.card,.box{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}.box{overflow-x:auto}
+.head{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:18px 22px;border-bottom:1px solid var(--line)}.head h2{margin:0}
+.row{display:flex;gap:14px;align-items:center;padding:13px 22px;border-top:1px solid var(--line)}.row:first-child,.head+.row{border-top:0}.row>.grow{flex:1;min-width:0}
+small{display:block;color:var(--dim);font-size:14px}.act{font-weight:500;font-size:14px;text-align:right}
+.date{width:46px;border:1px solid var(--line);border-radius:9px;text-align:center;font-weight:650;line-height:1.2;padding:5px 0;flex:none}.date small{font-size:11px;font-weight:600}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:20px 22px}.pair div{border:1px solid var(--line);border-radius:10px;padding:12px 15px}.pair b{font-size:26px;font-weight:650;line-height:1.3}
+.foot{padding:0 22px 20px;margin:0;color:var(--dim);font-size:14px}
+.none{padding:22px;color:var(--dim)}.none strong{display:block;color:var(--ink);font-weight:600;font-size:17px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.tools input{flex:1;min-width:170px;max-width:320px}.tools>*{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
+.foot0{margin:-4px 0 12px;color:var(--dim)}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:12px 22px;border-top:1px solid var(--line);vertical-align:top}th{border:0;font-size:14px;font-weight:500;color:var(--dim);white-space:nowrap}
+.nums td,.nums th{text-align:right;font-variant-numeric:tabular-nums}.nums td{font-weight:600}.nums td:first-child{text-align:left;font-weight:400}
+.open{background:none;border:0;padding:0;text-align:left;font-weight:600}a{color:var(--ink);font-weight:500;overflow-wrap:break-word;text-underline-offset:3px}.open:hover{text-decoration:underline;text-underline-offset:3px}
+.careful{color:var(--warn)}.skip,.err{color:var(--bad)}
+dialog{border:0;border-left:1px solid var(--line);margin:0 0 0 auto;height:100dvh;max-height:none;width:min(520px,100vw);max-width:none;padding:26px;background:var(--card);color:var(--ink);overflow:auto}dialog::backdrop{background:#0008}
+.top{display:flex;justify-content:space-between;gap:16px;align-items:start}.top h2{margin:0;font-size:21px}.btn{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 14px;font-weight:500}
+h3{font-size:14px;font-weight:600;margin:24px 0 6px}dialog p{margin:4px 0}td .btn{white-space:nowrap}.msg{border:1px solid var(--line);border-radius:10px;padding:13px 15px;margin-top:10px}.msg pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}.msg pre:first-child{margin:0}
+.do{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.go{background:var(--on);color:var(--onink);border-color:var(--on)}.go:hover{background:var(--on);opacity:.85}.btn:disabled{opacity:.45;cursor:default}
+.who{padding:20px 22px}.who+.who{border-top:1px solid var(--line)}.who .msg{max-width:720px}.later{margin-top:12px}.later summary{cursor:pointer;color:var(--dim);font-size:14px}.stack{display:grid;gap:18px}
+ul{margin:0;padding-left:18px}#note{color:var(--bad);margin:0 0 14px}#note.fine{color:var(--ink);font-weight:500}#note:empty{display:none}
+@media(max-width:1080px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){body{display:block}aside{position:static;height:auto;border:0}.brand{padding:12px 16px}nav{display:flex;overflow-x:auto;padding:0 12px 10px}nav a{white-space:nowrap}.me{margin:0;padding:10px 16px}.bar{border-top:1px solid var(--line)}main{padding-top:24px}
+.grid{grid-template-columns:minmax(0,1fr)}.wide{grid-column:auto}.box thead{display:none}.box tr{display:block;padding:13px 18px;border-top:1px solid var(--line)}.box tbody tr:first-child{border:0}.box td{display:block;border:0;padding:2px 0}.box td[data-h]:before{content:attr(data-h) ": ";color:var(--dim);font-size:14px}.box td[data-h]>*{display:inline}}
+.deck{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-items:start}.side{display:grid;gap:18px}
+.goals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-bottom:18px}.goal{border:1px solid var(--line);border-radius:12px;padding:13px 18px}.goal b{font-size:22px;font-weight:650;margin-right:5px}.goal span{color:var(--dim);font-size:14px}
+.meter{height:6px;border-radius:9px;background:var(--hover);margin-top:9px;overflow:hidden}.meter i{display:block;height:100%;border-radius:9px;background:var(--on);transition:width .25s}.meter i.b{background:var(--dim)}
+.focus{padding:26px 28px 24px}.focus h2{font-size:25px;letter-spacing:-.02em;margin:12px 0 0;line-height:1.25}.focus .msg{padding:18px 20px;font-size:16.5px;line-height:1.6;margin-top:18px}.focus .why{margin:14px 0 0}.focus.in{animation:in .16s ease-out}@keyframes in{from{opacity:0;transform:translateX(14px)}}
+.kick{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--dim);font-size:14px}.steps{display:flex;gap:6px;align-items:center}.steps .icon{width:32px;height:32px}.steps svg{width:16px;height:16px}
+.focus .do{gap:8px}.focus .do .btn{padding:9px 14px}kbd{display:none;font-family:inherit;font-size:11px;font-weight:600;line-height:1;border:1px solid currentColor;border-radius:4px;padding:2px 5px;margin-left:8px;opacity:.6}.focus kbd,.search kbd{display:inline-block}.search kbd{margin:0}
+.q{display:flex;width:100%;gap:10px;align-items:center;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 18px}.q:hover,.q[aria-current]{background:var(--hover)}.q .grow{min-width:0;flex:1}.q small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.queue{max-height:430px;overflow:auto}
+textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;resize:vertical;min-height:84px;line-height:1.55}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--on);color:var(--onink);border-radius:11px;padding:11px 18px;display:flex;gap:18px;align-items:center;font-weight:500;max-width:min(560px,calc(100vw - 32px));z-index:9;box-shadow:0 8px 30px #0004;animation:up .16s ease-out}#toast button{background:none;border:0;padding:0;font-weight:650;text-decoration:underline;text-underline-offset:3px;color:inherit}@keyframes up{from{opacity:0;translate:0 10px}}
+#jump{margin:12vh auto 0;height:fit-content;max-height:66vh;border:1px solid var(--line);border-radius:14px;padding:0;width:min(560px,calc(100vw - 32px))}#jump input{width:100%;border:0;border-bottom:1px solid var(--line);background:none;padding:17px 20px;font-size:17px;outline:0}
+.search{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 12px;color:var(--dim);height:40px}.search:hover{background:var(--hover)}
+.pad{padding:18px 22px;margin:0}.pad p{margin:0 0 10px}.big{font-size:20px;font-weight:650;letter-spacing:-.01em}.arm{margin-top:16px}.arm div:first-child{display:flex;justify-content:space-between;gap:14px}.arm b{font-weight:600;white-space:nowrap}
+@media(max-width:1080px){.deck{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.goals{gap:8px}.goal{padding:10px 12px}.goal span{display:block}.focus{padding:20px 18px}.focus .do .btn{flex:1 1 auto}.focus kbd,.search kbd{display:none}.search span{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style><script>if(localStorage.theme)document.documentElement.dataset.theme=localStorage.theme</script></head><body>
+<aside><div class="brand"><img class="mark" src="/icon.webp" alt="" width="36" height="36">Job hunt</div><nav id="nav" aria-label="Pages"></nav>
+<div class="me"><span class="face" id="face"></span><label><select id="who" aria-label="Switch person"></select><small>Switch person</small></label></div></aside>
+<div><div class="bar"><strong id="crumb"></strong><span class="pill" id="mode"></span><button class="search" id="find2" aria-label="Search everything"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5"/></svg><span>Search</span><kbd>Ctrl K</kbd></button><button class="icon" id="theme" aria-label="Switch light or dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button></div>
+<main><p id="note" role="status"></p><h1 id="title"></h1><p class="sub" id="sub"></p>
+<div class="tools" id="tools"><select id="filter" aria-label="Filter"></select><input id="find" type="search" placeholder="Search" aria-label="Search"></div><div id="view"></div></main></div>
+<dialog id="panel" aria-labelledby="ptitle"></dialog><dialog id="jump" aria-label="Search everything"><input id="jq" placeholder="Person, company, job or page" aria-label="Search"><div id="jl"></div></dialog><div id="toast" role="status" hidden></div>
+<script>
+const $=i=>document.getElementById(i),PAGES={today:"Today",connect:"Connect",people:"People",companies:"Companies",jobs:"Jobs",learn:"Learn",activity:"Activity"};
+let all={},sys={},who=localStorage.who,last="";
+const ICON={connect:"M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5",today:"M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z",people:"M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M18 14.5a7 7 0 0 1 4 6.5",companies:"M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2",jobs:"M3 8h18v12H3zM9 8V4h6v4M3 13h18",learn:"M4 20V10M10 20V4M16 20v-7M22 20H2",left:"M15 5l-7 7 7 7",right:"M9 5l7 7-7 7",activity:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"};
+const icon=k=>{const n="http://www.w3.org/2000/svg",g=document.createElementNS(n,"svg"),q=document.createElementNS(n,"path");g.setAttribute("viewBox","0 0 24 24");g.setAttribute("aria-hidden","true");q.setAttribute("d",ICON[k]);g.append(q);return g};
+const el=(t,x,...k)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;e.append(...k.filter(n=>n!=null));return e};
+const cls=(e,c)=>{e.className=c;return e};
+const link=(t,u)=>{const ok=/^https?:\/\//.test(u||""),a=el(ok?"a":"span",t);if(ok){a.href=u;a.target="_blank";a.rel="noreferrer"}return a};
+const two=(a,b)=>el("div",null,a,b?el("small",b):null);
+const opener=(t,f)=>{const b=cls(el("button",t),"open");b.onclick=f;return b};
+const cap=t=>t?t[0].toUpperCase()+t.slice(1):"";
+const day=t=>t?new Date(t).toLocaleDateString(undefined,{day:"numeric",month:"short"}):"";
+const time=t=>new Date(t).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});
+const none=(a,b)=>cls(el("div",null,el("strong",a),b||""),"none");
+const card=(title,sub,right,...k)=>cls(el("section",null,cls(el("div",null,el("div",null,el("h2",title),el("small",sub)),right||null),"head"),...k),"card");
+const grow=e=>(e.classList.add("grow"),e);
+const box=(...k)=>cls(el("div",null,...k),"box");
+const verdict=c=>cls(el("span",{go:"Go",careful:"Careful",skip:"Skip"}[c.verdict]),c.verdict);
+const JOB={found:"Review in Telegram",wanted:"Prepare application",applied:"Applied",interview:"Interview",offer:"Offer",rejected:"Rejected",skipped:"Skipped"};
+const page=()=>PAGES[location.hash.slice(1)]?location.hash.slice(1):"today";
+const P=()=>all[who];
+function table(heads,rows){return box(el("table",null,el("thead",null,el("tr",null,...heads.map(h=>el("th",h)))),el("tbody",null,...rows.map(r=>el("tr",null,...r.map((c,i)=>{const d=el("td",null,c??"");if(i)d.dataset.h=heads[i];return d}))))))}
+const KIND={reply:"Answer",write:"Send a message",fix:"Needs a check",ask:"Connection request",mail:"Email to approve",first:"Write a first message",follow:"Follow-up due",job:"Application",look:"New job",stale:"No answer in 7 days"},RANK=Object.keys(KIND);
+let cur=null,later=new Set(),editing=null,shown=null;
+function tasks(p){const t=[],add=(k,x)=>t.push({k,id:k+(x.m?.id||x.c?.id||x.j.id),fit:x.c?.fit??x.j.fit,...x});
+ for(const c of p.contacts){const live=c.messages.filter(m=>["draft","manual","unknown","failed","tested"].includes(m.status)),m=live[0];
+  if(m){if(m.status==="unknown"||m.status==="failed")add("fix",{c,m});else if(m.fp){if(m.kind!=="connect")add("write",{c,m});else if(p.left>0||m.status==="manual")add("ask",{c,m})}else if(m.status==="draft")add("mail",{c,m})}
+  else if(c.open)continue;else if(c.stage==="replied")add("reply",{c});else if(c.stage==="accepted")add("first",{c});else if(c.stale)add("stale",{c});else if(c.due?.is_due)add("follow",{c})}
+ for(const j of p.jobs){if(j.status==="wanted"&&!p.contacts.some(c=>c.company_id===j.company_id&&c.open))add("job",{j});else if(j.status==="found"&&!p.contacts.some(c=>c.company_id===j.company_id&&c.open))add("look",{j})}
+ const off=x=>later.has(x.id)||(x.c||x.j).asks.length>0;return t.sort((a,b)=>off(a)-off(b)||RANK.indexOf(a.k)-RANK.indexOf(b.k)||(b.m?.status==="manual")-(a.m?.status==="manual")||b.fit-a.fit)}
+const key=(b,k)=>{b.append(el("kbd",k.toUpperCase()));b.dataset.key=k;b.setAttribute("aria-keyshortcuts",k);return b};
+const copyBtn=(t,text,main)=>btn(t,async b=>{await navigator.clipboard.writeText(text);toast("Copied")},main);
+const ask=(what)=>'Use the job-hunt skill for '+who+'. '+what+' Save it as a draft for me to approve.';
+const formBtn=(j,main)=>btn("Fill the form",b=>press(b,"form",j.id,null,"Opening the form in a new browser window"),main);
+const formNote=(p,j)=>{const f=p.form;if(!f||f.job!==j.id)return null;return cls(el("p",{opening:"Opening the form...",open:"Form open: "+f.filled+" filled, "+f.left+" left for you. Check it and submit it yourself.",closed:"Form closed: "+f.filled+" filled"+(f.learned?", "+f.learned+" of your answers remembered":"")+". If you submitted it, press I applied.",failed:"The form didn't open: "+f.text}[f.status]),"why")};
+const ASKS=["LinkedIn profile not found","This is the wrong person","Make the message shorter","Find someone else here"];
+function tell(x){const a=el("textarea");a.placeholder="What should Claude do or know?";a.setAttribute("aria-label","Tell Claude");const send=async(b,text)=>{if(await press(b,"tell",x.id,null,"Saved for Claude",{text,undo:1}))$("panel").close()};
+ panel("Tell Claude","About "+(x.name||x.title)+", "+x.company+". This is never sent to them.",x.name?el("h3","Quick choices"):null,x.name?cls(el("div",null,...ASKS.map(t=>btn(t,b=>send(b,t)))),"do"):null,el("h3","Or write it yourself"),a,cls(el("div",null,btn("Save for Claude",b=>send(b,a.value),1)),"do"));setTimeout(()=>a.focus())}
+const told=x=>x.asks.length?cls(el("p",null,el("strong","Waiting for Claude: "),x.asks.join("; ")),"why"):null;
+const heard=c=>btn("They replied",()=>person(c.id,"reply"));
+function edit(m){const to=P().contacts.find(c=>c.messages.includes(m)),a=el("textarea");a.value=m.body;a.rows=6;a.setAttribute("aria-label","Edit the message");const n=el("small"),lim=m.kind==="connect"?200:0,cnt=()=>n.textContent=lim?a.value.length+" of 200 characters":a.value.trim().split(/\s+/).length+" words";a.oninput=cnt;cnt();setTimeout(()=>a.focus());
+ return cls(el("div",null,el("p",null,el("strong","This exact text goes to "+to.name+". "),"To ask Claude for something, use Tell Claude."),a,n,cls(el("div",null,btn("Save",async b=>{editing=null;if(!await press(b,"edit",m.id,null,"Saved",{text:a.value}))editing=null},1),btn("Cancel",()=>{editing=null;draw()})),"do")),"grow")}
+function tools(x){const {c,m,j,k}=x,o=[];
+ if(k==="write"||k==="ask"){const on=m.status==="manual",req=k==="ask";
+  o.push(key(btn(m.body?"Open profile & copy":"Open profile",b=>press(b,"open",m.id,m.fp,m.body?"Copied. Paste it on LinkedIn, then come back.":"Opened. Click Connect there, then come back."),!on),"o"));
+  const s=btn(req?"I sent the request":"I sent it",b=>press(b,"sent",m.id,m.fp,req?"Request recorded":"Message recorded",{undo:1}),on);o.push(on?key(s,"s"):s);
+  if(req&&m.body&&on)o.push(btn("Sent without the note",b=>press(b,"sent_plain",m.id,m.fp,"Recorded without the note",{undo:1})));
+  o.push(key(btn("Edit",()=>{editing=m.id;draw()}),"e"),btn("Skip",b=>press(b,"skip",m.id,null,"Skipped "+c.name,{undo:1})))}
+ if(k==="reply")o.push(copyBtn("Copy prompt for Claude",ask("Draft my answer to "+c.name+" at "+c.company+"."),1),btn("Got an interview",b=>press(b,"interview",c.id,null,"Interview recorded. Well done!",{undo:1})),btn("Stop contacting",()=>person(c.id,"close")));
+ if(k==="first")o.push(copyBtn("Copy prompt for Claude",ask("Write the first message to "+c.name+" at "+c.company+", who accepted my request."),1));
+ if(k==="follow")o.push(copyBtn("Copy prompt for Claude",ask("Write follow-up "+c.due.number+" to "+c.name+" at "+c.company+"."),1),heard(c),btn("Stop contacting",()=>person(c.id,"close")));
+ if(k==="stale")o.push(copyBtn("Copy prompt for Claude",ask("Find another person at "+c.company+", because "+c.name+" hasn't accepted my request."),1),btn("They accepted",b=>press(b,"accepted",c.id,null,"Connected. Your message is ready.",{undo:1})),btn("Stop contacting",()=>person(c.id,"close")));
+ if(k==="job"){const a=link("Open job",j.url);a.className="btn go";a.style.textDecoration="none";a.className="btn";if(a.href)o.push(formBtn(j,1),a);o.push(btn("I applied",b=>press(b,"job_applied",j.id,null,"Application recorded",{undo:1})),j.resume?null:copyBtn("Copy prompt for Claude","Use the max-resume skill for "+who+" and prepare the application for "+j.title+" at "+j.company+": "+j.url),btn("Skip",b=>press(b,"job_skipped",j.id,null,"Job skipped",{undo:1})))}
+ if(k==="look"){const web=/^https:/.test(j.url);if(web)o.push(formBtn(j,1));o.push(btn("Prepare application",b=>press(b,"job_wanted",j.id,null,"Added to your applications",{undo:1}),!web));const a=link("Read the job",j.url);a.className="btn";a.style.textDecoration="none";if(a.href)o.push(a);o.push(btn("Skip",b=>press(b,"job_skipped",j.id,null,"Job skipped",{undo:1})))}
+ o.push(btn("Tell Claude",()=>tell(c||j)));return o.filter(Boolean)}
+const HINT={mail:"Approve this in Telegram. Emails are never sent from this page.",fix:"Look in your Gmail Sent folder, then tell Claude whether this email is there.",reply:"Answer today if you can.",first:"They accepted, but no message is written yet.",follow:"Give them something new, not a reminder.",stale:"Someone else at the company may answer."};
+function focus(p,t,i){const x=t[i],{c,m,j,k}=x,co=p.companies.find(y=>y.id===(c||j).company_id),hold=c?.messages.find(y=>y.status==="waiting"),step=n=>{cur=t[(i+n+t.length)%t.length].id;editing=null;draw()},arrow=(d,n,l)=>{const b=cls(el("button",null,icon(d)),"icon");b.setAttribute("aria-label",l);b.dataset.key=n>0?"ArrowRight":"ArrowLeft";b.onclick=()=>step(n);return b};
+ const text=k==="reply"?c.last_reply:m&&(m.body||NOTE);
+ const e=cls(el("section",null,cls(el("div",null,el("span",KIND[k]+(m?.side?" · test side "+m.side.toUpperCase():"")),cls(el("div",null,el("span",(i+1)+" of "+t.length),arrow("left",-1,"Previous"),arrow("right",1,"Next")),"steps")),"kick"),
+  el("h2",null,c?opener(c.name,()=>person(c.id)):link(j.title,j.url)),el("small",c?c.role+", "+c.company+" · fit "+c.fit+"/100":j.company+(j.location?" · "+j.location:"")+" · fit "+j.fit+"/100"),
+  cls(el("p",c?co.why_now:j.summary),"why"),j?.gaps?.filter(Boolean).length?el("small","Gaps: "+j.gaps.filter(Boolean).join(", ")):null,
+  told(c||j),j?formNote(p,j):null,
+  m&&editing===m.id?cls(el("div",null,edit(m)),"why"):text?cls(el("div",null,m?.subject?el("strong",m.subject):null,el("pre",text)),"msg"):null,
+  m&&editing===m.id?null:cls(el("div",null,...tools(x),t.length>1?key(btn("Later",()=>{later.add(x.id);cur=null;draw()}),"l"):null),"do"),
+  HINT[k]?cls(el("small",m?.error||HINT[k]),"later"):null,
+  k==="ask"&&hold?cls(el("details",null,el("summary","What you'll send once they accept"),cls(el("div",null,el("pre",hold.body)),"msg")),"later"):null),"card focus");
+ if(shown!==x.id)e.classList.add("in");shown=x.id;return e}
+const meter=(v,max,c)=>{const i=el("i");i.style.width=(max?Math.min(100,100*v/max):0)+"%";if(c)i.className=c;return cls(el("div",null,i),"meter")};
+function today(p){const t=tasks(p),row=(...k)=>cls(el("div",null,...k),"row");let i=t.findIndex(x=>x.id===cur);if(i<0)i=0;cur=t[i]?.id??null;
+ const goal=(n,of,l)=>cls(el("div",null,el("b",n),el("span",(of?"of "+of+" ":"")+l),of?meter(n,of):null),"goal"),done=p.done;
+ const goals=cls(el("div",null,goal(done.requests,done.requests+Math.max(0,p.left)+p.contacts.flatMap(c=>c.messages).filter(m=>m.kind==="connect"&&m.status==="manual").length,"requests today"),goal(done.messages,0,"messages today"),goal(done.applied,0,"applications today")),"goals");
+ const main=t.length?focus(p,t,i):cls(el("section",null,el("h2","You're done for now"),cls(el("p",p.left>0?"You can still send "+p.left+" requests today. Ask Claude for more people.":"Today's requests are used up. Come back tomorrow."),"why"),cls(el("div",null,copyBtn("Copy prompt for Claude","Run the daily job hunt for "+who+".",1)),"do")),"card focus");
+ const q=cls(el("div",null,...t.map((x,n)=>{const b=cls(el("button",null,cls(el("span",null,el("span",x.c?x.c.name:x.j.title),el("small",KIND[x.k]+" · "+(x.c||x.j).company)),"grow")),"q");if(n===i)b.setAttribute("aria-current","true");b.onclick=()=>{cur=x.id;editing=null;draw();if(innerWidth<1080)scrollTo({top:0,behavior:"smooth"})};return b})),"queue");
+ const warn=[],notes=[...p.contacts,...p.jobs].filter(x=>x.asks.length);if(notes.length)warn.push(row(grow(two(el("span",notes.length+(notes.length===1?" note":" notes")+" waiting for Claude"),"Paste the prompt in Claude to have it done")),copyBtn("Copy prompt","Use the job-hunt skill. Handle my Tell Claude notes for "+who+".")));if(!sys.bot_on)warn.push(row(grow(two(el("span","Telegram bot is off"),"Start bot.py to get cards and reply alerts"))));if(p.missing.length)warn.push(row(grow(two(el("span","Missing from your profile"),p.missing.map(k=>({locations:"Locations",minimumSalary:"minimum salary",noticePeriod:"notice period",startDate:"start date"})[k]).join(", ")))));
+ const up=p.contacts.filter(c=>!c.open&&c.due&&!c.due.is_due).sort((a,b)=>a.due.due.localeCompare(b.due.due)).slice(0,4),wait=p.contacts.filter(c=>c.stage==="requested"&&!c.stale),f=p.learn.focus,T=p.learn.tests.find(x=>x.status==="running");
+ return[goals,cls(el("div",null,main,cls(el("div",null,t.length?card("Up next",t.length+" to do",null,q):null,...(warn.length?[card("Needs attention","Quick things to sort out",null,...warn)]:[]),
+  wait.length?card("Waiting for them to accept","Press when LinkedIn says so",null,...wait.map(c=>row(grow(two(opener(c.name,()=>person(c.id)),c.company)),btn("Accepted",b=>press(b,"accepted",c.id,null,"Connected. Your message is ready.",{undo:1}))))):null,
+  up.length?card("Coming up","Follow-ups, if they stay quiet",null,...up.map(c=>row(grow(two(opener(c.name,()=>person(c.id)),c.company)),cls(el("span",day(c.due.due)),"act")))):null,
+  card(f.head,"What to work on now",null,cls(el("p",f.text),"pad"),(()=>{const a=el("a","See what is working");a.href="#learn";return row(a)})(),...(T?[row(grow(two(link(T.name,""),"A/B test: "+Math.min(T.a.done,T.b.done)+" of "+T.target+" per side")))]:[]))),"side")),"deck")]}
+function learn(p){const L=p.learn,row=(...k)=>cls(el("div",null,...k),"row"),T=L.tests.find(x=>x.status==="running"),old=L.tests.filter(x=>x.status!=="running"),yes=t=>t.kind==="connect"?"accepted":"answered";
+ const arm=(t,s)=>{const a=t[s],w=a.sent-a.done-a.off_plan;return cls(el("div",null,el("div",null,el("span",s.toUpperCase()+". "+a.label),el("b",a.yes+" of "+a.done+" "+yes(t))),meter(a.done,t.target,s==="b"?"b":""),el("small",a.done+" of "+t.target+" finished"+(w?", "+w+" still waiting":"")+(a.off_plan?", "+a.off_plan+" left out (note not sent)":""))),"arm")};
+ const say=t=>({early:"Too early to call. The result appears when both sides reach "+t.target+", so a lucky start can't fool you.",same:"No clear difference. Use whichever is easier and test something else.",a:"A worked better. Use it from now on.",b:"B worked better. Use it from now on."})[t.verdict];
+ const test=T?card("Running test",T.name,cls(el("span","Since "+day(T.started)),"pill"),cls(el("div",null,el("p",say(T)),arm(T,"a"),arm(T,"b"),cls(el("small","Claude is told which side each new person is on. With "+T.target+" per side, only a big gap shows up, such as 10% against 40%."),"arm"),cls(el("div",null,btn("Stop this test",b=>confirm(T.verdict==="early"?"Stop before there is a result?":"Stop and save the result?")&&press(b,"test_stop",T.id,null,"Test stopped. The result is in your lessons."))),"do")),"pad"))
+  :card("Start a test","One at a time, so you know what made the difference",null,...L.choices.map(t=>row(grow(two(el("span",t.name),"A: "+t.a+" · B: "+t.b+(t.warn?". "+t.warn:""))),btn("Start",b=>press(b,"test_start",t.key,null,"Test started. It applies to new people from now on.")))));
+ const inp=el("textarea");inp.rows=2;inp.maxLength=500;inp.placeholder="What did you learn today?";inp.setAttribute("aria-label","New lesson");inp.id="lesson";
+ const lessons=card("Lessons","Claude reads these before writing for you",null,cls(el("div",null,inp,cls(el("div",null,btn("Save lesson",b=>inp.value.trim()&&press(b,"learned",null,null,"Lesson saved",{text:inp.value}),1)),"do")),"pad"),...(L.lessons.length?L.lessons.map(x=>row(grow(two(el("span",x.text),x.source[0].toUpperCase()+x.source.slice(1)+" · "+day(x.at))))):[none("No lessons yet","Save one after each reply, call or rejection.")]));
+ const s=p.stats,pc=(a,b)=>b>=10?" ("+Math.round(100*a/b)+"%)":"";
+ const steps=[["Requests sent",s.requests],["Accepted"+pc(s.accepted,s.requests),s.accepted],["First messages",s.contacted],["Answered"+pc(s.replied,s.contacted),s.replied],["Applications",s.applied],["Interviews",s.interviews],["Offers",s.offers]],top=Math.max(...steps.map(x=>x[1]));
+ const total=card("So far","All your results",null,cls(el("div",null,...steps.map(([l,v])=>cls(el("div",null,el("div",null,el("span",l),el("b",v)),meter(v,top)),"arm"))),"pad"));
+ const wk=table(["Week of","Requests","Accepted","Messages","Replies","Applied","Interviews"],L.weeks.map(w=>[day(w.from+"T12:00"),w.requests,w.accepted,w.messages,w.replies,w.applied,w.interviews]));
+ const cl=L.clues.length?table(["Group","Compared by","Result"],L.clues.map(c=>[c.group,c.cut,c.about+": "+c.yes+" of "+c.n+pc(c.yes,c.n)])):box(none("No clues yet","They appear 7 days after a request and 10 days after a message, when an answer has had time to arrive."));
+ const lead=cls(el("section",null,cls(el("div",null,cls(el("div",L.focus.head),"big"),el("p",L.focus.text)),"pad")),"card");
+ return[cls(el("div",null,cls(el("div",null,lead,test,lessons),"side"),total),"deck"),el("h2","Week by week"),wk,el("h2","Clues"),cls(el("p","Counts, not proof: these groups differ in other ways too. Use them to choose what to test next."),"foot0"),cl,
+  ...(old.length?[el("h2","Finished tests"),table(["Test","A","B","Result"],old.map(t=>[t.name,t.a.label+": "+t.a.yes+" of "+t.a.done,t.b.label+": "+t.b.yes+" of "+t.b.done,{a:"A was better",b:"B was better",same:"No clear difference",early:"Stopped early"}[t.verdict]]))]:[])]}
+const FILTERS={people:[["","Everyone"],["no","Not contacted"],["yes","Contacted"],["requested","Request sent"],["accepted","Accepted"],["replied","Replied"],["interview","Interview or offer"],["closed","Closed"]],companies:[["","All verdicts"],["go","Go"],["careful","Careful"],["skip","Skip"]],jobs:[["","All jobs"],["found","To review"],["wanted","To prepare"],["applied","Applied"],["interview","Interview"],["offer","Offer"],["rejected","Rejected"],["skipped","Skipped"]]};
+const START='Tell Codex or Claude: "run the daily job hunt for ';
+const outcome=j=>{const e=el("select");e.setAttribute("aria-label","Record what happened with "+j.title);const next={found:["wanted","applied","skipped"],wanted:["applied","skipped"],applied:["interview","offer","rejected"],interview:["offer","rejected"],skipped:["wanted"]}[j.status]||[];if(!next.length)return "";const T={wanted:"Prepare it",applied:"I applied",skipped:"Skip it",interview:"Got an interview",offer:"Got an offer",rejected:"Rejected"};e.append(...["",...next].map(v=>{const o=el("option",v?T[v]:"Update");o.value=v;return o}));e.className="btn";e.onchange=()=>press(e,"job_"+e.value,j.id,null,"Recorded",{undo:1});return e};
+function list(p,k){const f=$("filter").value,q=$("find").value.trim().toLowerCase(),has=(...x)=>x.join(" ").toLowerCase().includes(q);let rows,out;
+ if(k==="people"){rows=p.contacts.filter(c=>(!f||(f==="no"&&!c.contacted)||(f==="yes"&&c.contacted)||(f==="interview"&&["interview","offer"].includes(c.stage))||f===c.stage)&&has(c.name,c.role,c.company));
+  out=()=>table(["Person","Company","Contacted","Stage","Next step"],rows.map(c=>[two(opener(c.name,()=>person(c.id)),c.role),c.company,c.contacted?"Yes, "+day(c.last):"No",cap(c.stage),c.next||"None"]))}
+ if(k==="companies"){rows=p.companies.filter(c=>(!f||f===c.verdict)&&has(c.name,c.summary)).sort((a,b)=>b.fit-a.fit);
+  out=()=>table(["Company","Fit","Verdict","Why now","People"],rows.map(c=>[two(opener(c.name,()=>company(c.id)),c.summary),c.fit+"/100",verdict(c),c.why_now,p.contacts.filter(x=>x.company_id===c.id).length]))}
+ if(k==="jobs"){rows=p.jobs.filter(j=>(!f||f===j.status)&&has(j.title,j.company,j.location)).sort((a,b)=>b.fit-a.fit);
+  out=()=>table(["Job","Company","Fit","Status","Gaps","Form","Record"],rows.map(j=>[two(link(j.title,j.url),j.location),opener(j.company,()=>company(j.company_id)),j.fit+"/100",j.status==="wanted"&&j.resume?"Ready to send":JOB[j.status],(j.gaps||[]).filter(Boolean).join(", ")||"None found",["found","wanted"].includes(j.status)&&/^https:/.test(j.url)?formBtn(j):"",outcome(j)]))}
+ const bank=k==="jobs"?card("Saved answers","Reused when a form asks the same question. Kept only on this computer.",null,...(p.answers.length?p.answers.map(a=>cls(el("div",null,grow(two(el("span",a.question),a.answer)),btn("Forget",b=>press(b,"forget",a.key,null,"Forgotten"))),"row")):[none("None yet","Fill one form and your answers are remembered for the next.")])):null;
+ return[rows.length?out():box(f||q?none("No matches","Change the filter or search."):none("No "+k+" yet",START+who+'".')),...(bank?[el("div",null,el("br"),bank)]:[])]}
+const NOTE="No note. Just click Connect.";
+let tt,back=null;function toast(text,undo,bad){const b=$("toast");clearTimeout(tt);b.hidden=true;b.replaceChildren(el("span",text));if(undo){const u=el("button","Undo");u.onclick=()=>press(u,"takeback",null,null,"Undone");b.append(u)}void b.offsetWidth;b.hidden=false;b.setAttribute("role",bad?"alert":"status");tt=setTimeout(()=>b.hidden=true,undo?9000:bad?7000:3500)}
+async function press(b,act,id,fp,done,x={}){if(b.disabled)return;b.disabled=true;let bad="";const here=cur;try{const r=await fetch("/act",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({person:who,do:act,id,fp,text:x.text})}),j=await r.json();if(r.ok){if(act==="takeback"&&back)cur=back;else if(x.undo)back=here;if(["accepted","replied"].includes(act)){cur=null;later.clear()}take(j)}else bad=j.error}catch{bad="the dashboard isn't running"}
+ b.disabled=false;if(bad)toast(cap(bad)+".",0,1);else if(done)toast(done,x.undo);return !bad}
+const btn=(t,f,main)=>{const b=cls(el("button",t),main?"btn go":"btn");b.onclick=()=>f(b);return b};
+function connect(p){const t=tasks(p),ask=p.contacts.flatMap(c=>c.messages.filter(m=>m.fp).map(m=>({c,m,k:m.kind==="connect"?"ask":"write",id:(m.kind==="connect"?"ask":"write")+m.id}))).sort((a,b)=>b.c.fit-a.c.fit),wait=p.contacts.filter(c=>c.stage==="requested"),talk=p.contacts.filter(c=>["contacted","accepted"].includes(c.stage)&&!c.messages.some(m=>m.fp)),pill=t=>cls(el("span",t),"pill");
+ const item=x=>cls(el("div",null,two(opener(x.c.name,()=>person(x.c.id)),x.c.role+", "+x.c.company+" · fit "+x.c.fit+"/100"),told(x.c),editing===x.m.id?edit(x.m):cls(el("div",null,el("pre",x.m.body||NOTE)),"msg"),editing===x.m.id?null:cls(el("div",null,...tools(x)),"do")),"who"),row=(c,...b)=>cls(el("div",null,grow(two(opener(c.name,()=>person(c.id)),c.company+(c.stale?" · no answer in 7 days":c.last?" · "+day(c.last):""))),...b),"row");
+ const block=(t,sub,right,rows,empty)=>card(t,sub,right,...(rows.length?rows:[empty])),w=ask.filter(x=>x.k==="write"),a=ask.filter(x=>x.k==="ask");
+ return[cls(el("div",null,w.length?block("Send your message","They accepted. Paste this in the chat.",pill(w.length+" ready"),w.map(item)):null,
+  block("Send a connection request","Open the profile, click Connect yourself, then record it",pill(p.left+" left today"),a.map(item),none("No one to connect with yet",START+who+'".')),
+  block("Waiting for them to accept","The bot also watches your email for this",null,wait.map(c=>row(c,btn("They accepted",b=>press(b,"accepted",c.id,null,"Connected. Your message is ready.",{undo:1})))),none("No requests waiting","People appear here after you record a request.")),
+  talk.length?block("Waiting for a reply","Record LinkedIn replies here. Email replies are found for you.",null,talk.map(c=>row(c,heard(c)))):null),"stack")]}
+function activity(p){if(!p.activity.length)return[box(none("No activity yet","Everything you and the bot do will be listed here."))];const g={};p.activity.forEach(a=>(g[new Date(a.at).toDateString()]??=[]).push(a));
+ return Object.values(g).flatMap(v=>[el("h2",day(v[0].at)),box(...v.map(a=>cls(el("div",null,grow(two(el("span",a.text),[a.company,a.error].filter(Boolean).join(" · "))),el("small",time(a.at))),"row")))])}
+function panel(title,sub,...kids){const b=cls(el("button","Close"),"btn"),h=el("h2",title);h.id="ptitle";b.onclick=()=>$("panel").close();$("panel").replaceChildren(cls(el("div",null,el("div",null,h,el("small",sub)),b),"top"),...kids.filter(Boolean));if(!$("panel").open)$("panel").showModal();$("panel").scrollTop=0}
+function record(c,mode){const box=el("div"),go=(t,d,text,done)=>btn(t,async b=>{if(await press(b,d,c.id,null,done,{text,undo:1}))$("panel").close()});
+ const base=()=>box.replaceChildren(cls(el("div",null,...(c.stage==="requested"?[go("They accepted","accepted","","Connected. Your message is ready.")]:[]),...(c.stage==="new"?[]:[btn("They replied",reply)]),...(["new","interview","offer"].includes(c.stage)?[]:[go("Interview","interview","","Interview recorded. Well done!")]),...(c.stage==="interview"?[go("Offer","offer","","Offer recorded. Congratulations!")]:[]),...(c.stage==="closed"?[]:[btn("Stop contacting",close)])),"do"));
+ const reply=()=>{const a=el("textarea");a.placeholder="Paste what they wrote (optional)";a.setAttribute("aria-label","Their reply");box.replaceChildren(a,cls(el("div",null,btn("Save reply",async b=>{if(await press(b,"replied",c.id,null,"Reply recorded",{text:a.value,undo:1}))$("panel").close()},1),btn("Cancel",base)),"do"));setTimeout(()=>a.focus())};
+ const close=()=>box.replaceChildren(el("p","Why stop?"),cls(el("div",null,...["They said no","No answer","Role filled","Not a fit"].map(r=>go(r,"closed",r,"Closed: "+r.toLowerCase())),btn("Cancel",base)),"do"));
+ mode==="reply"?reply():mode==="close"?close():base();return box}
+function notes(c){const a=el("textarea");a.value=c.notes;a.placeholder="Call notes, what they care about, what to say next";a.setAttribute("aria-label","Notes");const b=btn("Save notes",b=>press(b,"note",c.id,null,"Notes saved",{text:a.value}));return el("div",null,a,cls(el("div",null,b),"do"))}
+function person(id,mode){const c=P().contacts.find(x=>x.id===id);panel(c.name,c.role+", "+c.company,
+ el("h3","Next step"),el("p",c.stage==="closed"?"Closed"+(c.closed_reason?": "+c.closed_reason.toLowerCase():""):c.next||"None"),el("h3","What happened?"),record(c,mode),el("h3","Contact"),c.email?el("p",c.email):null,c.linkedin?el("p",null,link("LinkedIn profile",c.linkedin)):null,el("p",null,opener("About "+c.company,()=>company(c.company_id))),
+ c.last_reply?el("h3","Their reply"):null,c.last_reply?cls(el("div",null,el("pre",c.last_reply)),"msg"):null,el("h3","Notes"),notes(c),el("h3","Messages"),
+ ...(c.messages.length?c.messages.map(m=>cls(el("div",null,el("small",[{connect:"Connection request",first:"First message",followup:"Follow-up",reply:"Reply"}[m.kind],cap(m.channel).replace("Linkedin","LinkedIn"),cap({manual:"to paste",waiting:"on hold until they accept"}[m.status]||m.status),day(m.sent_at||m.created)].join(" · ")),m.error?cls(el("small",m.error),"err"):null,m.subject?el("strong",m.subject):null,el("pre",m.body||"No note")),"msg")):[el("p","None yet")]))}
+function company(id){const c=P().companies.find(x=>x.id===id),ps=P().contacts.filter(x=>x.company_id===id),js=P().jobs.filter(x=>x.company_id===id);
+ panel(c.name,c.summary,el("p",null,link(c.website,c.website)),el("h3","Fit and verdict"),el("p",null,c.fit+"/100, ",verdict(c)),el("h3","Why now"),el("p",c.why_now),el("h3","Checks, "+day(c.checked_at)),el("ul",null,...c.checks.map(k=>el("li",null,k.name+": "+k.result+" ",k.source?link("source",k.source):""))),
+ el("h3","People"),...(ps.length?ps.map(x=>el("p",null,opener(x.name,()=>person(x.id)),", "+x.role)):[el("p","None yet")]),el("h3","Jobs"),...(js.length?js.map(j=>el("p",null,link(j.title,j.url),", "+JOB[j.status].toLowerCase())):[el("p","None saved")]),el("h3","Sources"),el("ul",null,...c.sources.map(u=>el("li",null,link(u,u)))))}
+function draw(){const names=Object.keys(all);if(!names.length){$("title").textContent="No profiles found";return}if(!all[who])who=names[0];const p=P(),k=page(),n=tasks(p).length;
+ $("who").replaceChildren(...names.map(x=>{const o=el("option",all[x].name);o.value=x;o.selected=x===who;return o}));
+ const count={today:n,connect:p.contacts.flatMap(c=>c.messages).filter(m=>m.fp).length,people:p.contacts.length,companies:p.companies.length,jobs:p.jobs.length};
+ $("nav").replaceChildren(...Object.entries(PAGES).map(([x,t])=>{const a=el("a",null,icon(x),el("span",t),count[x]?el("b",count[x]):null);a.href="#"+x;if(x===k)a.setAttribute("aria-current","page");return a}));
+ const first=p.name.split(" ")[0],h=new Date().getHours();$("face").textContent=p.name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase();
+ $("mode").textContent=sys.test_mode?"Email test mode":"Email live";$("crumb").textContent=PAGES[k];
+ $("title").textContent=k==="today"?"Good "+(h<12?"morning":h<17?"afternoon":"evening")+", "+first:PAGES[k];
+ $("sub").textContent={today:new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"}),connect:"Everyone waiting for a request, a message or an answer",people:"Who you've contacted and what comes next",companies:"What was checked and why it fits",jobs:"Openings and application status",learn:"What is working, what isn't and what to change",activity:"Latest 200 events"}[k];
+ $("tools").hidden=!FILTERS[k];if(FILTERS[k]&&$("filter").dataset.k!==k){$("filter").dataset.k=k;$("find").value="";$("filter").replaceChildren(...FILTERS[k].map(([v,t])=>{const o=el("option",t);o.value=v;return o}))}
+ $("view").replaceChildren(...(k==="today"?today(p):k==="connect"?connect(p):k==="learn"?learn(p):k==="activity"?activity(p):list(p,k)))}
+function take(j){last=JSON.stringify(j);({people:all,system:sys}=j);draw()}
+const busy=()=>editing||["TEXTAREA","SELECT"].includes(document.activeElement?.tagName);
+async function load(){if(document.hidden)return;try{const r=await fetch("/data");if(!r.ok)throw 0;const j=await r.json();$("note").textContent="";if(!busy()&&JSON.stringify(j)!==last)take(j)}catch{$("note").textContent="Can't load your data. Start dashboard.py again, then reload."}}
+function hits(q){const p=P(),go=h=>()=>{location.hash=h},all=[...Object.entries(PAGES).map(([k,t])=>[t,"Page",go(k)]),...p.contacts.map(c=>[c.name,c.role+", "+c.company,()=>person(c.id)]),...p.companies.map(c=>[c.name,"Company · "+c.summary,()=>company(c.id)]),...p.jobs.map(j=>[j.title,"Job · "+j.company,()=>company(j.company_id)])];return all.filter(x=>(x[0]+" "+x[1]).toLowerCase().includes(q)).slice(0,8)}
+let at=0;function jump(){const r=hits($("jq").value.trim().toLowerCase());at=Math.max(0,Math.min(at,r.length-1));$("jl").replaceChildren(...(r.length?r.map((x,i)=>{const b=cls(el("button",null,grow(two(el("span",x[0]),x[1]))),"q");if(i===at)b.setAttribute("aria-current","true");b.onclick=()=>{$("jump").close();x[2]()};return b}):[none("No matches","Try a shorter word.")]))}
+const seek=()=>{if(!P()||$("jump").open)return;$("panel").close();$("jq").value="";at=0;jump();$("jump").showModal()};
+$("find2").onclick=seek;$("jq").oninput=()=>{at=0;jump()};$("jump").onclick=e=>{if(e.target===$("jump"))$("jump").close()};
+$("jq").onkeydown=e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();at+=e.key==="ArrowDown"?1:-1;jump()}if(e.key==="Enter"){e.preventDefault();$("jl").querySelector("[aria-current]")?.click()}};
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();return seek()}
+ if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||document.querySelector("dialog[open]")||["TEXTAREA","INPUT","SELECT"].includes(e.target.tagName)||page()!=="today")return;
+ const b=document.querySelector('.focus [data-key="'+(e.key.length>1?e.key:e.key.toLowerCase()).replace(/[^\w]/g,"")+'"]');if(b){e.preventDefault();b.click()}});
+$("who").onchange=e=>{who=localStorage.who=e.target.value;cur=editing=null;later.clear();$("toast").hidden=true;draw()};$("filter").onchange=$("find").oninput=draw;
+$("theme").onclick=()=>{const dark=getComputedStyle(document.documentElement).colorScheme==="dark"||(!localStorage.theme&&matchMedia("(prefers-color-scheme:dark)").matches);document.documentElement.dataset.theme=localStorage.theme=dark?"light":"dark"};
+$("panel").onclick=e=>{if(e.target===$("panel")&&e.clientX<$("panel").getBoundingClientRect().left)$("panel").close()};
+onhashchange=()=>{editing=null;draw();scrollTo(0,0)};load();setInterval(load,10000);onfocus=load;
+</script></body></html>

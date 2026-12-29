@@ -1,0 +1,10 @@
+private/
+data/
+resumes/
+career/
+.env
+*.log
+*.zip
+__pycache__/
+tools/
+share/
