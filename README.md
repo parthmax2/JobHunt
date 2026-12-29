@@ -13,7 +13,7 @@
 
 <p align="center">Finds companies, writes personal outreach, tailors your resume to each job and fills application forms.<br><b>You approve every message and submit every application.</b></p>
 
-<p align="center"><a href="#try-it-in-one-minute">Try it</a> · <a href="#quick-start">Quick start</a> · <a href="#how-it-works">How it works</a> · <a href="#faq">FAQ</a> · <a href="job-hunt/SETUP.md">Full setup guide</a></p>
+<p align="center"><a href="https://jobhunt-assistant.vercel.app">Website</a> · <a href="#try-it-in-one-minute">Try it</a> · <a href="#quick-start">Quick start</a> · <a href="#how-it-works">How it works</a> · <a href="#faq">FAQ</a> · <a href="job-hunt/SETUP.md">Full setup guide</a></p>
 
 JobHunt is a job search tool that runs on your own computer with [Claude Code](https://claude.com/claude-code) or OpenAI Codex. It is made of two AI agent skills, a Telegram bot and a local dashboard. It is built for AI, GenAI, LLM and voice AI engineers, and its starter list covers 60+ AI companies, mostly ones hiring in India or building voice AI.
 
