@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobHunt: open-source AI job search assistant for Claude Code</title>
+<meta name="description" content="Open-source AI job search assistant for AI engineers. Finds jobs, writes outreach, tailors resumes and fills forms with Claude Code or Codex. You approve it all.">
+<meta name="author" content="Saksham Pathak">
+<link rel="canonical" href="https://jobhunt-assistant.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="JobHunt">
+<meta property="og:title" content="JobHunt: AI finds the job. You press send.">
+<meta property="og:description" content="Open-source AI job search assistant for AI engineers. Works with Claude Code and Codex.">
+<meta property="og:url" content="https://jobhunt-assistant.vercel.app/">
+<meta property="og:image" content="https://jobhunt-assistant.vercel.app/share.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="JobHunt. AI finds the job. You press send. A robot detective in a black hat on a blue circle.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/bebas.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://jobhunt-assistant.vercel.app/#app",
+      "name": "JobHunt",
+      "url": "https://jobhunt-assistant.vercel.app/",
+      "description": "Open-source AI job search assistant for AI engineers that works with Claude Code and OpenAI Codex. It finds jobs, drafts outreach, tailors resumes and fills application forms. The person approves every message and submits every application.",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Windows 10, Windows 11",
+      "softwareVersion": "1.0.0",
+      "license": "https://opensource.org/license/mit",
+      "downloadUrl": "https://github.com/parthmax2/JobHunt",
+      "sameAs": "https://github.com/parthmax2/JobHunt",
+      "image": "https://jobhunt-assistant.vercel.app/share.jpg",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "author": { "@type": "Person", "name": "Saksham Pathak", "url": "https://github.com/parthmax2", "sameAs": ["https://huggingface.co/parthmax"] }
+    },
+    {
+      "@type": "VideoObject",
+      "name": "JobHunt demo: one job from start to finish",
+      "description": "JobHunt checks a company, sends a draft for approval in Telegram, tailors a resume and fills an application form. Sample data.",
+      "thumbnailUrl": "https://jobhunt-assistant.vercel.app/demo-poster.jpg",
+      "contentUrl": "https://jobhunt-assistant.vercel.app/demo.mp4",
+      "uploadDate": "2026-12-30T00:00:00+05:30",
+      "duration": "PT48S"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="wrap top">
+  <a class="mark" href="/" aria-label="JobHunt home">JOB<span>HUNT</span></a>
+  <nav aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="#install">Install</a>
+    <a href="#faq">FAQ</a>
+    <a class="gh" href="https://github.com/parthmax2/JobHunt">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="wrap">
+    <div class="pitch">
+      <h1>AI finds the job. <br>You press send.</h1>
+      <p>JobHunt is an open-source AI job search assistant for AI engineers. It finds jobs, writes outreach, tailors your resume and fills application forms, using Claude Code or Codex on your own computer.</p>
+      <div class="row">
+        <a class="btn" href="https://github.com/parthmax2/JobHunt">Get it on GitHub</a>
+        <a class="btn line" href="#demo">Watch the demo</a>
+      </div>
+      <p class="note">Free, MIT licensed. For Windows 10 and 11.</p>
+    </div>
+  </div>
+  <img class="art" src="/detective.webp" srcset="/detective-small.webp 560w, /detective.webp 860w" sizes="(max-width: 860px) 100vw, 56vw" width="860" height="921" alt="A robot detective in a black hat and coat, with one glowing blue eye" fetchpriority="high">
+</section>
+
+<section class="film" id="demo">
+  <div class="wrap">
+    <h2>One job, start to finish</h2>
+    <video controls playsinline preload="none" poster="/demo-poster.jpg" width="1280" height="720" aria-label="JobHunt demo video, 48 seconds, no sound">
+      <source src="/demo.mp4" type="video/mp4">
+      <a href="/demo.mp4">Watch the demo video</a>
+    </video>
+    <p>48 seconds, no sound. The people and companies are invented.</p>
+  </div>
+</section>
+
+<section class="wrap approve">
+  <div>
+    <h2>Nothing goes out until you say so</h2>
+    <p>Every draft arrives in Telegram with the reason it was written and the resume it will carry. Approve it, edit it or skip it.</p>
+    <p>Approved emails go out from your own Gmail. For LinkedIn, JobHunt opens the profile and copies the text, and you do the rest by hand.</p>
+    <p class="note">Try the buttons. This is a sample, so nothing is sent.</p>
+  </div>
+  <div class="card" id="card">
+    <p class="who"><b>Email Ravi Example</b><br>Co-founder and CTO, Sample Voice</p>
+    <p class="why">Good match, 91/100. Launched call booking this week.</p>
+    <blockquote>
+      <p><b>Testing calls where the caller changes their mind</b></p>
+      <p>Hi Ravi,</p>
+      <p>Your demo shows a caller changing a booking halfway through. I built callcheck, a small open-source tool that replays recorded calls as tests, and I'd like to work on this at Sample Voice.</p>
+      <p>How do you test those calls today?</p>
+      <p>Asha</p>
+    </blockquote>
+    <p class="file">Asha-Demo-Resume.pdf attached</p>
+    <div class="acts">
+      <button class="btn" type="button" data-say="Approved. JobHunt would now send this from your Gmail and remind you to follow up on day 3.">Approve &amp; send</button>
+      <button class="btn line" type="button" data-say="Skipped. Nothing is sent, and the next draft comes up.">Skip</button>
+    </div>
+    <p class="said" role="status" hidden></p>
+    <button class="again" type="button" hidden>Reset</button>
+  </div>
+</section>
+
+<section class="wrap how" id="how">
+  <h2>How it works</h2>
+  <ol>
+    <li><h3>Find</h3><p>Ask Claude Code or Codex to run the daily job hunt. It checks that each company is real, the job is live and the role fits you. Ashby, Greenhouse and Lever job boards are watched every hour.</p></li>
+    <li><h3>Review</h3><p>You get a draft message built from real details about the company and real facts about you.</p></li>
+    <li><h3>Tailor</h3><p>A one-page resume is made for that job as a PDF. Every line comes from your own profile, and missing skills are shown to you as gaps.</p></li>
+    <li><h3>Apply</h3><p>JobHunt fills the application form and attaches the right files. You check it and press Submit.</p></li>
+    <li><h3>Follow up</h3><p>It spots replies and bounces, reminds you on day 3 and day 7, and shows which messages get answers.</p></li>
+  </ol>
+</section>
+
+<section class="never">
+  <div class="wrap">
+    <h2>What it never does</h2>
+    <ul>
+      <li>Send a message you haven't approved</li>
+      <li>Submit an application for you</li>
+      <li>Click, read or scrape LinkedIn</li>
+      <li>Guess an email address</li>
+      <li>Invent a fact about you</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap install" id="install">
+  <h2>Try it in one minute</h2>
+  <div class="cols">
+    <div>
+      <h3>JobHunt demo</h3>
+      <p>Opens the dashboard with invented data. You only need Git and Python 3.12 or newer. No accounts.</p>
+      <div class="code"><pre tabindex="0"><code>git clone https://github.com/parthmax2/JobHunt.git
+cd JobHunt
+python job-hunt/scripts/demo.py</code></pre><button type="button" class="copy">Copy</button></div>
+      <p>Ready to use it for real? Follow the <a href="https://github.com/parthmax2/JobHunt/blob/main/job-hunt/SETUP.md">setup guide</a>. It starts in test mode, so approved emails go to your own inbox until you switch that off.</p>
+    </div>
+    <div>
+      <h3>Only the resume skill</h3>
+      <p>max-resume builds a fact-checked career profile, then a tailored resume for each job. It works for any profession.</p>
+      <div class="code"><pre tabindex="0"><code>npx skills add parthmax2/JobHunt --skill max-resume</code></pre><button type="button" class="copy">Copy</button></div>
+      <p>Installs into Claude Code, Codex and other agents. See it on <a href="https://www.skills.sh/parthmax2/jobhunt/max-resume">skills.sh</a>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap faq" id="faq">
+  <h2>Questions</h2>
+  <div>
+    <details><summary>Is this an auto-apply bot?</summary><p>No. It prepares the application and fills the form, but you check it and press Submit. That keeps wrong answers and spam out of your name.</p></details>
+    <details><summary>Can it get my LinkedIn account banned?</summary><p>JobHunt never controls or reads LinkedIn. It opens a profile in normal Chrome and copies your text, and you do the rest by hand. It also limits you to 10 connection requests a day by default.</p></details>
+    <details><summary>Is my data private?</summary><p>Your profile, messages, resumes and passwords stay in folders on your computer. To write drafts and check job posts, the AI tool you use (Claude or Codex) reads your profile details and the post. Emails go through your Gmail, and approval cards go through Telegram.</p></details>
+    <details><summary>What does it cost?</summary><p>JobHunt has no fee. You need your own Claude Code or Codex access. Telegram, Gmail and the resume compiler are free.</p></details>
+    <details><summary>Does it work on Mac or Linux?</summary><p>Not fully yet. The full setup is built and tested on Windows. The demo uses only standard Python, so try it on your system and <a href="https://github.com/parthmax2/JobHunt/issues">open an issue</a> if it fails.</p></details>
+    <details><summary>Can I use it if I'm not an AI engineer?</summary><p>Yes, for other tech roles. The starter company list and job board filters are aimed at AI jobs, so change them to suit you. The max-resume skill works for any field.</p></details>
+    <details><summary>Will it write fake experience to match a job?</summary><p>No. Resumes use only facts from your profile, and missing skills are shown to you as gaps.</p></details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="mark">JOB<span>HUNT</span></p>
+    <p>Created by <a href="https://github.com/parthmax2">Saksham Pathak</a>, who builds voice AI, LLM apps and agents.</p>
+    <p><a href="https://github.com/parthmax2/JobHunt">Source code</a> <a href="https://huggingface.co/parthmax">Hugging Face</a> <a href="https://github.com/parthmax2/JobHunt/blob/main/LICENSE">MIT licence</a></p>
+  </div>
+</footer>
+</body>
+</html>

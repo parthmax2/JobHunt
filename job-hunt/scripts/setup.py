@@ -153,7 +153,8 @@ Never control or read LinkedIn with any browser tool, script or extension. Peopl
 # The author's public credit. Only these exact lines may name them; anywhere else the name is still refused.
 CREDITS = ('https://github.com/parthmax2/JobHunt', '"name": "Saksham Pathak", "url": "https://github.com/parthmax2"',
            'Created by <a href="https://github.com/parthmax2">Saksham Pathak</a>', 'Created by Saksham Pathak (https://github.com/parthmax2)',
-           'author: Saksham Pathak (https://github.com/parthmax2)', 'family-names: Pathak', 'given-names: Saksham', 'alias: parthmax2',
+           'author: Saksham Pathak (https://github.com/parthmax2)', '<meta name="author" content="Saksham Pathak">', '"https://huggingface.co/parthmax"',
+           '<a href="https://huggingface.co/parthmax">Hugging Face</a>', 'family-names: Pathak', 'given-names: Saksham', 'alias: parthmax2',
            '**Saksham Pathak** (Parthmax), Generative AI engineer working on voice AI, LLMs and agents. [GitHub](https://github.com/parthmax2) · [Hugging Face](https://huggingface.co/parthmax)')
 
 
