@@ -1,0 +1,11 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "notGrouped": "bottom",
+  "groupings": [
+    {
+      "title": "Resumes and applications",
+      "description": "Build a fact-checked career profile once, then tailor a scored resume and application kit for every job link. Works for any profession.",
+      "skills": ["max-resume"]
+    }
+  ]
+}
