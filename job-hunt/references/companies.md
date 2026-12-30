@@ -30,7 +30,7 @@ A shared starting list for voice AI and GenAI jobs, mostly India. Public facts o
 | Smallest AI | Speech models and voice agents | Bengaluru | 2 India roles, none for AI engineers | https://jobs.ashbyhq.com/smallest |
 
 ## Job boards with India roles
-No recent matching junior AI role on 30 Dec 2026. The bot checks these every hour (`data/boards.json`).
+No recent matching junior AI role on 30 Dec 2026. The bot checks these every hour (`assets/boards.json`).
 
 | Company | What they do | India roles | Board |
 |---|---|---|---|
@@ -46,6 +46,97 @@ No recent matching junior AI role on 30 Dec 2026. The bot checks these every hou
 | Giga | Customer support agents | 1 | https://jobs.ashbyhq.com/gigaml |
 | Deepgram | Speech-to-text and voice API | 1 | https://jobs.ashbyhq.com/deepgram |
 | Avoca | AI call handling for home services | 1 | https://jobs.ashbyhq.com/avoca |
+
+## Well-known companies the bot checks
+Also in the hourly check. India roles of any kind, as counted on 30 Dec 2026.
+
+| Company | India roles | Board |
+|---|---|---|
+| Paytm | 155 | https://jobs.lever.co/paytm |
+| Okta | 86 | https://boards.greenhouse.io/okta |
+| Pure Storage | 62 | https://boards.greenhouse.io/purestorage |
+| Meesho | 60 | https://jobs.lever.co/meesho |
+| Stripe | 42 | https://boards.greenhouse.io/stripe |
+| Hevo Data | 39 | https://jobs.lever.co/hevodata |
+| Zenoti | 30 | https://boards.greenhouse.io/zenoti |
+| Roblox | 17 | https://boards.greenhouse.io/roblox |
+| Razorpay | 16 | https://boards.greenhouse.io/razorpaysoftwareprivatelimited |
+| Fivetran | 15 | https://boards.greenhouse.io/fivetran |
+| IMC Trading | 14 | https://boards.greenhouse.io/imc |
+| Netskope | 13 | https://boards.greenhouse.io/netskope |
+| Tower Research Capital | 12 | https://boards.greenhouse.io/towerresearchcapital |
+| Snowflake | 10 | https://jobs.ashbyhq.com/snowflake |
+| Elastic | 9 | https://boards.greenhouse.io/elastic |
+| CRED | 9 | https://jobs.lever.co/cred |
+| Groww | 9 | https://boards.greenhouse.io/groww |
+| Harness | 9 | https://boards.greenhouse.io/harnessinc |
+| ClickHouse | 9 | https://jobs.ashbyhq.com/clickhouse |
+| Anthropic | 8 | https://boards.greenhouse.io/anthropic |
+| Druva | 8 | https://boards.greenhouse.io/druva |
+| Cognition | 7 | https://jobs.ashbyhq.com/cognition |
+| Datadog | 7 | https://boards.greenhouse.io/datadog |
+| Together AI | 6 | https://boards.greenhouse.io/togetherai |
+| Samsara | 6 | https://boards.greenhouse.io/samsara |
+| Cerebras | 5 | https://jobs.ashbyhq.com/cerebras |
+| Harvey | 5 | https://jobs.ashbyhq.com/harvey |
+| Coinbase | 5 | https://boards.greenhouse.io/coinbase |
+| Tenstorrent | 5 | https://boards.greenhouse.io/tenstorrent |
+| New Relic | 5 | https://boards.greenhouse.io/newrelic |
+| SingleStore | 5 | https://boards.greenhouse.io/singlestore |
+| Atlan | 5 | https://jobs.ashbyhq.com/atlan |
+| Mixpanel | 4 | https://boards.greenhouse.io/mixpanel |
+| LaunchDarkly | 4 | https://boards.greenhouse.io/launchdarkly |
+| Waymo | 3 | https://boards.greenhouse.io/waymo |
+| Starburst | 3 | https://boards.greenhouse.io/starburst |
+| Amplitude | 3 | https://jobs.ashbyhq.com/amplitude |
+| Airbnb | 2 | https://boards.greenhouse.io/airbnb |
+| Figma | 2 | https://boards.greenhouse.io/figma |
+| Writer | 1 | https://jobs.ashbyhq.com/writer |
+| Notion | 1 | https://jobs.ashbyhq.com/notion |
+| Duolingo | 1 | https://boards.greenhouse.io/duolingo |
+| Labelbox | 1 | https://boards.greenhouse.io/labelbox |
+
+Checked every hour too, with no India roles that day: Cohere, Perplexity, Scale AI, LangChain, LiveKit, Vapi, AssemblyAI, Sierra, Decagon, Composio, Cloudflare, Vercel, Supabase.
+
+## Well-known companies with their own career sites
+The bot can't read these. Look here during the daily job hunt, a few at a time, when the person wants a large company.
+
+| Company | Careers |
+|---|---|
+| Google | https://www.google.com/about/careers/applications/jobs/results/?location=India |
+| Microsoft | https://careers.microsoft.com/ |
+| Meta | https://www.metacareers.com/jobsearch/ |
+| Apple | https://jobs.apple.com/en-in/search?location=india-INDC |
+| Amazon | https://www.amazon.jobs/ |
+| NVIDIA | https://www.nvidia.com/en-in/about-nvidia/careers/ |
+| Adobe | https://careers.adobe.com/us/en |
+| Salesforce | https://www.salesforce.com/company/careers/jobs/?country=India |
+| IBM | https://www.ibm.com/careers/search |
+| Oracle | https://www.oracle.com/in/careers/ |
+| SAP | https://jobs.sap.com/en/ |
+| Intuit | https://jobs.intuit.com/ |
+| Atlassian | https://www.atlassian.com/company/careers/all-jobs |
+| Uber | https://jobs.uber.com/en/jobs/ |
+| Walmart Global Tech | https://careers.walmart.com/us/en/home |
+| Samsung Research | https://research.samsung.com/careers |
+| Qualcomm | https://careers.qualcomm.com/careers |
+| Flipkart | https://www.flipkartcareers.com/ |
+| Swiggy | https://careers.swiggy.in/ |
+| Zomato (Eternal) | https://www.eternal.com/careers/ |
+| PhonePe | https://www.phonepe.com/careers/ |
+| Freshworks | https://careers.smartrecruiters.com/Freshworks |
+| Zoho | https://www.zoho.com/careers/ |
+| Postman | https://www.postman.com/company/careers/ |
+| BrowserStack | https://www.browserstack.com/careers |
+| Juspay | https://juspay.io/careers |
+| ShareChat | https://sharechat.com/careers |
+| Gupshup | https://www.gupshup.ai/careers |
+| Haptik | https://www.haptik.ai/careers |
+| Uniphore | https://www.uniphore.com/careers/ |
+| Hugging Face | https://apply.workable.com/huggingface/ |
+| TCS | https://www.tcs.com/careers |
+| Infosys | https://www.infosys.com/careers/ |
+| Accenture | https://www.accenture.com/in-en/careers |
 
 ## No India roles on their boards that day
 Worth checking again if remote work from India is allowed:

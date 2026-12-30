@@ -1,7 +1,8 @@
 """Finds new jobs for each person's own roles and places, on companies' public boards and the free Himalayas feed.
 Run by the bot every hour, or: python boards.py   It says how many jobs it looked at and why the rest were left out.
-Uses assets/boards.json until you make your own data/boards.json: {"ats": "ashby|greenhouse|lever", "board": "name in the board's web address"}"""
-import json, re, sys, urllib.parse, urllib.request
+Uses assets/boards.json plus your own data/boards.json: {"ats": "ashby|greenhouse|lever", "board": "name in the board's web address", "name": "Company"}
+To stop checking a company, add it to data/boards.json with "off": true."""
+import gzip, json, re, sys, urllib.parse, urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -13,6 +14,7 @@ API = {"ashby": "https://api.ashbyhq.com/posting-api/job-board/{}", "greenhouse"
 TITLE = re.compile(r"\b(ai|ml|llm|genai|voice|speech|agents?|machine learning|nlp|applied scientist)\b", re.I)
 ROLE = re.compile(r"engineer|developer|scientist|intern", re.I)
 SENIOR = re.compile(r"\b(senior|sr|staff|principal|lead|head|director|manager|vp)\b", re.I)
+GRADE = re.compile(r"\b(III|IV|V|L[5-9]|(SDE|SWE|engineer|scientist|developer)[ -]?[3-6])\b", re.I)       # senior grades without the word
 DAYS, OPEN_DAYS, DAILY = 30, 180, 8                  # oldest job from a feed, oldest one still open on a company's own board, and new ones per person per day
 CORE = re.compile(r"\b(ai|ml|llm|genai|voice|machine learning|generative ai|speech)\b[^,|(]{0,14}\b(engineer|developer|scientist|intern)", re.I)
 PLACE = re.compile(r"india|bengaluru|bangalore|hyderabad|mumbai|pune|delhi|gurgaon|gurugram|noida|chennai|lucknow", re.I)
@@ -29,12 +31,23 @@ def rows(ats, data):
              j["hostedUrl"], j.get("descriptionPlain", "")) for j in data]
 
 
+def companies():
+    """The shared list and the person's own, together."""
+    both = s.read_json(Path(__file__).resolve().parents[1] / "assets/boards.json", []) + s.read_json(s.DATA / "boards.json", [])
+    merged = {}
+    for b in both:
+        key = (b.get("ats"), b.get("board"))
+        merged[key] = {**merged.get(key, {}), **b}
+    return [b for b in merged.values() if not b.get("off")]
+
+
 def fetch(b):
     try:
         if not re.fullmatch(r"[\w.-]+", b["board"]):
             raise ValueError
-        req = urllib.request.Request(API[b["ats"]].format(b["board"]), headers={"User-Agent": "Mozilla/5.0"})
-        return b, rows(b["ats"], json.load(urllib.request.urlopen(req, timeout=20)))
+        req = urllib.request.Request(API[b["ats"]].format(b["board"]), headers={"User-Agent": "Mozilla/5.0", "Accept-Encoding": "gzip"})
+        raw = urllib.request.urlopen(req, timeout=20).read()
+        return b, rows(b["ats"], json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw))
     except Exception as e:
         return b, type(e).__name__
 
@@ -66,7 +79,7 @@ def why_not(w, title, place, level=""):
     """The first reason this job doesn't fit, or None."""
     if not (TITLE.search(title) or any(re.search(rf"\b{re.escape(x)}\b", title, re.I) for x in w["words"])) or not ROLE.search(title):
         return "other kind of role"
-    if not w["senior"] and (SENIOR.search(title) or level and not re.search(r"entry|mid|junior|intern", level, re.I)):
+    if not w["senior"] and (SENIOR.search(title) or GRADE.search(title) or level and not re.search(r"entry|mid|junior|intern", level, re.I)):
         return "too senior"
     far = re.search(r"remote", place, re.I) and re.search(r"worldwide|anywhere|global|apac|asia", place, re.I)
     if not (PLACE.search(place) or far):
@@ -88,14 +101,14 @@ def scan(people=None):
     seen, bad, all_jobs, new, counts = s.read_json(s.DATA / "boards_seen.json", {}), [], [], {}, {}
     people = {p: wants(p) for p in people or s.people()}
     with ThreadPoolExecutor(6) as pool:
-        found = pool.map(fetch, s.read_json(s.DATA / "boards.json", None) or s.read_json(Path(__file__).resolve().parents[1] / "assets/boards.json", []))
+        found = pool.map(fetch, companies())
         asks = sorted({(r, c) for w in people.values() for r in w["roles"] for c in ("IN", "")})
         feeds = list(pool.map(lambda q: himalayas(*q), asks))
         for b, got in found:
             if isinstance(got, str):
                 bad.append(f'{b["board"]}: {got}')
             else:
-                all_jobs += [(f'{b["ats"]}:{j[0]}', *j[1:6], b["board"], "") for j in got]
+                all_jobs += [(f'{b["ats"]}:{j[0]}', *j[1:6], b.get("name") or b["board"], "") for j in got]
         for q, got in zip(asks, feeds):
             if isinstance(got, str):
                 bad.append(f"himalayas {q[0]}: {got}")

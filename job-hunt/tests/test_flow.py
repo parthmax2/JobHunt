@@ -709,10 +709,20 @@ class Flow(unittest.TestCase):
         board = [("1", "AI Engineer", "Pune", at(90), "https://x/1", ""), ("2", "AI Engineer", "Mumbai", at(1), "https://x/2", ""), ("3", "Senior AI Engineer", "Pune", at(1), "https://x/3", ""), ("4", "AI Engineer", "Berlin", at(1), "https://x/4", ""),
                  ("5", "Data Engineer", "Pune", at(1), "https://x/5", ""), ("6", "AI Engineer", "Pune", at(400), "https://x/6", "")]
         feed = [("a", "AI Intern", "Remote, India", at(2), "https://h/a", "", "Farco", ""), ("b", "AI Engineer", "Remote, India", at(2), "https://h/b", "", "Badco", ""), ("c", "ML Engineer", "Remote, India", at(60), "https://h/c", "", "Oldco", "")]
-        with mock.patch.object(boards, "fetch", lambda b: (b, board)), mock.patch.object(boards, "himalayas", lambda q, c: feed if c else "HTTPError"):
-            s.write_json(s.DATA / "boards.json", [{"ats": "lever", "board": "co"}]); new, counts, bad = boards.scan()
+        with mock.patch.object(boards, "fetch", lambda b: (b, board)), mock.patch.object(boards, "himalayas", lambda q, c: feed if c else "HTTPError"), \
+             mock.patch.object(boards, "companies", lambda: [{"ats": "lever", "board": "co"}]):
+            new, counts, bad = boards.scan()
             self.assertEqual([j["url"] for j in new["one"]], ["https://h/a", "https://x/1"]); self.assertEqual((counts["one"]["another city"], counts["one"]["too senior"], counts["one"]["outside India"], counts["one"]["blocked company"], counts["one"]["too old"]), (1, 1, 1, 1, 2))
             self.assertIn("https://x/5", [j["url"] for j in new["two"]]); self.assertTrue(bad); self.assertEqual(boards.scan()[0]["one"], [])        # each job once
+
+    def test_own_companies_add_to_the_shared_list(self):
+        import boards
+        shared = boards.companies(); self.assertGreater(len(shared), 50)
+        self.assertEqual(len(shared), len({(b["ats"], b["board"]) for b in shared})); self.assertTrue(all(b["ats"] in boards.API for b in shared))
+        s.write_json(s.DATA / "boards.json", [{"ats": "lever", "board": "mine", "name": "Mine"}, {**shared[0], "off": True}, {"ats": shared[1]["ats"], "board": shared[1]["board"]}])
+        got = boards.companies(); self.assertEqual(len(got), len(shared)); self.assertIn("mine", [b["board"] for b in got]); self.assertNotIn(shared[0], got); self.assertIn(shared[1], got)
+        w = {"senior": False, "words": set(), "places": []}
+        self.assertEqual([boards.why_not(w, t, "Pune, India") for t in ("Applied Scientist III", "SDE IV (ML Engineering)", "AI Engineer", "ML Engineer (L3)", "ML Engineer II")], ["too senior"] * 2 + [None] * 3)
 
     def test_every_kind_of_form_control(self):
         from playwright.sync_api import sync_playwright

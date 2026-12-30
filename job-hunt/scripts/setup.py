@@ -544,7 +544,7 @@ def find_private(files):
         for line in CREDITS:
             text = text.replace(line, "")
         text = text.lower()
-        hits += [f"{name}: {w}" for w in words if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text)]
+        hits += [f"{name}: {w}" for w in words if w in text and re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text)]
         if re.search(r"\b\d{8,10}:[\w-]{35}\b", text):
             hits.append(f"{name}: a bot token")
     return sorted(hits)
@@ -553,13 +553,18 @@ def find_private(files):
 def check():
     """Reads what git would publish: staged versions first, otherwise files on disk."""
     git = lambda *a: subprocess.run(["git", *a], cwd=s.ROOT, capture_output=True, check=True).stdout
-    files = {}
-    for name in filter(None, git("ls-files", "--cached", "--others", "--exclude-standard", "-z").decode().split("\0")):
-        staged = subprocess.run(["git", "show", ":" + name], cwd=s.ROOT, capture_output=True)
-        if staged.returncode == 0:
-            files[name] = staged.stdout
-        elif (s.ROOT / name).is_file():
-            files[name] = (s.ROOT / name).read_bytes()
+    files, names = {}, list(filter(None, git("ls-files", "--cached", "--others", "--exclude-standard", "-z").decode().split("\0")))
+    out = subprocess.run(["git", "cat-file", "--batch"], cwd=s.ROOT, input="".join(f":{n}\n" for n in names).encode(), capture_output=True, check=True).stdout
+    at = 0
+    for name in names:                                   # one git process for all files: starting one each took over a minute
+        end = out.index(b"\n", at)
+        head, at = out[at:end], end + 1
+        if head.endswith(b" missing"):                   # not staged
+            if (s.ROOT / name).is_file():
+                files[name] = (s.ROOT / name).read_bytes()
+            continue
+        size = int(head.rsplit(b" ", 1)[1])
+        files[name], at = out[at:at + size], at + size + 1
     bad = [n for n in files if n.split("/")[0] in ("data", "private", "resumes", "share")]
     url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=s.ROOT, capture_output=True, text=True).stdout
     owner = re.search(r"github\.com[/:]([\w-]+)/", url)                                   # the repo's own address is public
