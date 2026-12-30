@@ -31,7 +31,7 @@
       "@id": "https://jobhunt-assistant.vercel.app/#app",
       "name": "JobHunt",
       "url": "https://jobhunt-assistant.vercel.app/",
-      "description": "Open-source AI job search assistant for AI engineers that works with Claude Code and OpenAI Codex. It finds jobs, drafts outreach, tailors resumes and fills application forms. The person approves every message and submits every application.",
+      "description": "Open-source AI job search assistant for AI engineers that works with Claude Code and OpenAI Codex. It finds jobs, drafts outreach, tailors resumes and fills application forms. The person approves every message and every application.",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Windows 10, Windows 11",
       "softwareVersion": "1.0.0",
@@ -125,10 +125,10 @@
 <section class="wrap how" id="how">
   <h2>How it works</h2>
   <ol>
-    <li><h3>Find</h3><p>Ask Claude Code or Codex to run the daily job hunt. It checks that each company is real, the job is live and the role fits you. Ashby, Greenhouse and Lever job boards are watched every hour.</p></li>
+    <li><h3>Find</h3><p>Ask Claude Code or Codex to run the daily job hunt. It checks that each company is real, the job is live and the role fits you. It also checks the job boards of 100+ companies on its own.</p></li>
     <li><h3>Review</h3><p>You get a draft message built from real details about the company and real facts about you.</p></li>
     <li><h3>Tailor</h3><p>A one-page resume is made for that job as a PDF. Every line comes from your own profile, and missing skills are shown to you as gaps.</p></li>
-    <li><h3>Apply</h3><p>JobHunt fills the application form and attaches the right files. You check it and press Submit.</p></li>
+    <li><h3>Apply</h3><p>JobHunt fills the application form and attaches the right files. You check every answer before it is submitted.</p></li>
     <li><h3>Follow up</h3><p>It spots replies and bounces, reminds you on day 3 and day 7, and shows which messages get answers.</p></li>
   </ol>
 </section>
@@ -138,7 +138,7 @@
     <h2>What it never does</h2>
     <ul>
       <li>Send a message you haven't approved</li>
-      <li>Submit an application for you</li>
+      <li>Submit an application you haven't approved</li>
       <li>Click, read or scrape LinkedIn</li>
       <li>Guess an email address</li>
       <li>Invent a fact about you</li>
@@ -155,7 +155,7 @@
       <div class="code"><pre tabindex="0"><code>git clone https://github.com/parthmax2/JobHunt.git
 cd JobHunt
 python job-hunt/scripts/demo.py</code></pre><button type="button" class="copy">Copy</button></div>
-      <p>Ready to use it for real? Follow the <a href="https://github.com/parthmax2/JobHunt/blob/main/job-hunt/SETUP.md">setup guide</a>. It starts in test mode, so approved emails go to your own inbox until you switch that off.</p>
+      <p>Ready to use it for real? Run <code>python job-hunt/scripts/setup.py start</code>, or follow the <a href="https://github.com/parthmax2/JobHunt/blob/main/job-hunt/SETUP.md">setup guide</a>. It starts in test mode, so approved emails go to your own inbox until you switch that off.</p>
     </div>
     <div>
       <h3>Only the resume skill</h3>
@@ -169,7 +169,7 @@ python job-hunt/scripts/demo.py</code></pre><button type="button" class="copy">C
 <section class="wrap faq" id="faq">
   <h2>Questions</h2>
   <div>
-    <details><summary>Is this an auto-apply bot?</summary><p>No. It prepares the application and fills the form, but you check it and press Submit. That keeps wrong answers and spam out of your name.</p></details>
+    <details><summary>Is this an auto-apply bot?</summary><p>Not a mass-apply one. It prepares the application and fills the form, and you check it. You press Submit yourself, or switch on applying from Telegram, where it submits once after you approve the exact answers. That keeps wrong answers and spam out of your name.</p></details>
     <details><summary>Can it get my LinkedIn account banned?</summary><p>JobHunt never controls or reads LinkedIn. It opens a profile in normal Chrome and copies your text, and you do the rest by hand. It also limits you to 10 connection requests a day by default.</p></details>
     <details><summary>Is my data private?</summary><p>Your profile, messages, resumes and passwords stay in folders on your computer. To write drafts and check job posts, the AI tool you use (Claude or Codex) reads your profile details and the post. Emails go through your Gmail, and approval cards go through Telegram.</p></details>
     <details><summary>What does it cost?</summary><p>JobHunt has no fee. You need your own Claude Code or Codex access. Telegram, Gmail and the resume compiler are free.</p></details>

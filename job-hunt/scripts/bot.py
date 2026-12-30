@@ -1435,7 +1435,7 @@ def main():
         sys.exit("Add your BotFather token to private/config.json first (see job-hunt/SETUP.md).")
     print(f'Bot @{api("getMe")["username"]} is running. Test mode: {mailer.test_mode()}. Ctrl+C to stop.', flush=True)
     try:                                                     # the menu beside the message box
-        api("setMyCommands", commands=[{"command": c, "description": t} for c, t in (("jobs", "Look through jobs and tick them"), ("gaps", "What to learn next"), ("mail", "Mail that needed you"), ("pending", "Everything waiting or missed"), ("next", "Show what needs a decision"), ("today", "Plan for today"),
+        api("setMyCommands", commands=[{"command": c, "description": t} for c, t in (("jobs", "Look through jobs and tick them"), ("gaps", "What to learn next"), ("prep", "Prepare for an interview"), ("mail", "Mail that needed you"), ("pending", "Everything waiting or missed"), ("next", "Show what needs a decision"), ("today", "Plan for today"),
                                        ("stats", "Your numbers"), ("due", "Follow-ups"), ("pause", "Stop sending"), ("resume", "Start sending again"))])
     except (OSError, ValueError):
         pass

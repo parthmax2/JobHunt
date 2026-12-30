@@ -15,7 +15,7 @@
 
 <p align="center"><a href="https://jobhunt-assistant.vercel.app">Website</a> · <a href="#try-it-in-one-minute">Try it</a> · <a href="#quick-start">Quick start</a> · <a href="#how-it-works">How it works</a> · <a href="#faq">FAQ</a> · <a href="job-hunt/SETUP.md">Full setup guide</a></p>
 
-JobHunt is a job search tool that runs on your own computer with [Claude Code](https://claude.com/claude-code) or OpenAI Codex. It is made of two AI agent skills, a Telegram bot and a local dashboard. It is built for AI, GenAI, LLM and voice AI engineers, and its starter list covers 60+ AI companies, mostly ones hiring in India or building voice AI.
+JobHunt is a job search tool that runs on your own computer with [Claude Code](https://claude.com/claude-code) or OpenAI Codex. It is made of two AI agent skills, a Telegram bot and a local dashboard. It is built for AI, GenAI, LLM and voice AI engineers, and its starter list covers 100+ companies, mostly ones hiring in India or building voice AI.
 
 Mass applying gets ignored. JobHunt helps you send fewer, better messages to the right people, then follow up on time.
 
@@ -33,11 +33,12 @@ python job-hunt/scripts/demo.py
 
 | | |
 |---|---|
-| **Finds companies and jobs** | Checks that a company is real, the job is live and it fits you. Watches Ashby, Greenhouse and Lever job boards every hour. |
+| **Finds companies and jobs** | Checks that a company is real, the job is live and it fits you. Checks 100+ companies on Ashby, Greenhouse, Lever, SmartRecruiters, Workable and Workday boards, newest first, and shows the experience each job asks for. |
 | **Writes outreach** | Drafts cold emails, LinkedIn notes and follow-ups from real details about the company and real facts about you. |
 | **Tailors your resume** | Makes a one-page LaTeX resume and PDF for each job. Every line must come from your own profile. |
-| **Fills job application forms** | Fills your details, attaches the right resume and cover letter, and remembers your answers. Tried on live Ashby, Greenhouse and Zoho Recruit forms. |
-| **Tracks everything** | Spots email replies and bounces, reminds you to follow up on day 3 and day 7, and shows what gets answers. |
+| **Fills job application forms** | Fills your details, attaches the right resume and cover letter, and remembers your answers. If a listing site wants a sign-in, it looks for the company's own form. Tried on live Ashby, Greenhouse and Zoho Recruit forms. |
+| **Tracks everything** | Spots email replies and bounces, drafts your answers and your day 3 and day 7 follow-ups for approval, and shows what gets answers. |
+| **Prepares you for interviews** | Likely questions, your best stories, honest answers for gaps, and a practice round in Telegram. |
 
 ## How it works
 
@@ -45,7 +46,7 @@ python job-hunt/scripts/demo.py
 2. **Review.** You get a draft message and resume. Approve, edit or skip it.
 3. **Send.** Approved emails go out from your Gmail. For LinkedIn, the dashboard opens the profile and copies the text, and you press send.
 4. **Apply.** Press **Fill the form**, check it, and submit. If you turn on applying from Telegram, the bot can submit once after you tap **Submit application** under the exact answers. This is off by default.
-5. **Follow up and learn.** Reminders arrive on time, and simple A/B tests show which messages work.
+5. **Follow up and learn.** Drafts arrive on time for you to approve, and simple A/B tests show which messages work.
 
 ## Quick start
 

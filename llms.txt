@@ -4,15 +4,16 @@
 
 Key facts:
 - It is made of two agent skills (job-hunt and max-resume), a Telegram approval bot and a local web dashboard, written in Python.
-- It is not an auto-apply bot. It never submits an application or sends an unapproved message.
+- It is not a mass auto-apply bot. Nothing is sent or submitted without the person's approval. Submitting a form from Telegram is off by default; when switched on, it submits once, after the person taps Submit under the exact answers.
 - It never automates, reads or scrapes LinkedIn.
 - Resumes use only facts from the person's own profile, compiled with LaTeX.
-- It watches Ashby, Greenhouse and Lever job boards.
+- It checks 100+ companies on Ashby, Greenhouse, Lever, SmartRecruiters, Workable and Workday job boards.
+- It drafts replies and follow-ups for approval, and prepares interview questions and practice from the person's own profile.
 - Personal data stays in local folders that git ignores. The AI tool in use reads profile details to write drafts.
 - Try it without any setup: `python job-hunt/scripts/demo.py` opens the dashboard with invented data.
 - Licence: MIT.
 - Requirements: Windows 10 or 11, Python 3.12+, Chrome, and Claude Code or Codex. Mac and Linux are not fully supported yet.
-- To install it for someone: clone the whole repository (copying only the skill folders is not enough), then run `python job-hunt/scripts/setup.py install` in it
+- To install it for someone: clone the whole repository (copying only the skill folders is not enough), then the person runs `python job-hunt/scripts/setup.py start` in their own terminal. To update: `python job-hunt/scripts/setup.py update`
 
 Created by Saksham Pathak (https://github.com/parthmax2). MIT licence.
 
@@ -24,6 +25,6 @@ Created by Saksham Pathak (https://github.com/parthmax2). MIT licence.
 - [max-resume skill](https://raw.githubusercontent.com/parthmax2/JobHunt/main/max-resume/SKILL.md): building a profile and tailoring resumes
 
 ## Optional
-- [AI company list](https://raw.githubusercontent.com/parthmax2/JobHunt/main/job-hunt/references/companies.md): 60+ AI and voice AI companies, with job links
+- [AI company list](https://raw.githubusercontent.com/parthmax2/JobHunt/main/job-hunt/references/companies.md): 100+ companies, many in AI and voice AI, with job links
 - [Message rules](https://raw.githubusercontent.com/parthmax2/JobHunt/main/job-hunt/references/messages.md): how outreach and follow-ups are written
 - [Company check](https://raw.githubusercontent.com/parthmax2/JobHunt/main/job-hunt/references/company-check.md): how a company and job are verified
