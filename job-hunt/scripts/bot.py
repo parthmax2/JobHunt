@@ -1028,6 +1028,24 @@ def mail_down(person, chat, e):
     state(**{f"maildown_{person}": n})
 
 
+def awake():
+    """Called each time Telegram answers. After a real break (off, asleep or no internet) each person hears that it's back."""
+    last = state().get("awake_at")
+    state(awake_at=time.time())
+    gone = int((time.time() - (last or time.time())) // 3600)
+    if gone < 1:
+        return
+    long = f"{gone} hour{'s' * (gone > 1)}" if gone < 48 else f"{gone // 24} days"
+    for person in s.people():
+        chat = s.config().get("people", {}).get(person, {}).get("telegram_id")
+        if chat:
+            try:
+                say(chat, f"🟢 I'm back on. I was off for about {long} (computer off, asleep or no internet). I'm catching up now."
+                          + (" Telegram drops messages after 24 hours, so please send older ones again." if gone >= 24 else "") + "\n\n/pending shows what is waiting.")
+            except (OSError, ValueError) as e:
+                trouble("back on", e)
+
+
 def outgoing(person, chat):
     st = state()
     if not st.get(f"paused_{person}"):
@@ -1100,8 +1118,9 @@ def main():
             print(f"{person}: {mid} was interrupted while sending; check the Sent folder.")
     while True:
         try:
-            for u in api("getUpdates", offset=state().get("offset", 0), timeout=20,
-                         allowed_updates=["message", "callback_query"]):
+            news = api("getUpdates", offset=state().get("offset", 0), timeout=20, allowed_updates=["message", "callback_query"])
+            awake()
+            for u in news:
                 state(offset=u["update_id"] + 1)
                 handle(u)
         except KeyboardInterrupt:

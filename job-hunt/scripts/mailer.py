@@ -233,9 +233,14 @@ def check_important(person):
         era = str((box.response("UIDVALIDITY")[1] or [b""])[0])
         last = seen.get("last", 0) if seen.get("era") == era else 0
         find = lambda *q: {int(u) for u in (box.uid("SEARCH", *q)[1][0] or b"").split()}
-        new = sorted(u for u in find("SINCE", _since(s.now() - timedelta(days=3))) if u > last)[-60:]
+        days = 30 if last > 0 else 3
+        since = ("SINCE", _since(s.now() - timedelta(days=days)))
+        if last > 0:
+            new = sorted(u for u in find("UID", f"{last+1}:*", *since) if u > last)[:60]
+        else:
+            new = sorted(u for u in find(*since) if u > last)[-60:]
         try:
-            starred = find("X-GM-RAW", '"is:important newer_than:4d"') if new and "gmail" in host else set()
+            starred = find("X-GM-RAW", f'"is:important newer_than:{days+1}d"') if new and "gmail" in host else set()
         except imaplib.IMAP4.error:
             starred = set()
         for u in new:

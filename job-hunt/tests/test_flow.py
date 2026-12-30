@@ -744,6 +744,25 @@ class Flow(unittest.TestCase):
         box.select.assert_called_with("INBOX", readonly=True); self.assertTrue(all("PEEK" in a[2] for a in asked if a[0] == "FETCH"))
         bot.show_mail("one", 1, got); self.assertIn("&lt;b&gt;", SAID[-1]["text"]); self.tap("Record for Acme"); self.assertEqual(s.load("one")["jobs"][jid]["status"], "interview"); self.write("/mail"); self.assertIn("Lunch", SAID[-1]["text"])
 
+    def test_important_mail_after_break(self):
+        p = s.profile("one"); p["jobSearch"] = {"mailAlerts": True}; s.write_json(s.DATA / "one" / "profile.json", p)
+        box = mock.MagicMock(); box.response.return_value = ("OK", [b"1"]); fetched = []
+        first = s.now(); later = first + timedelta(days=10)
+        def uid(cmd, *a):
+            if cmd == "FETCH":
+                fetched.append(int(a[0])); return ("OK", [(b"x", b"From: hr@co.example\r\nSubject: Hello\r\n\r\nHi")])
+            if a[0] == "X-GM-RAW": return ("OK", [b""])
+            start, end = (1, 65) if a[0] == "SINCE" else (int(a[1].split(":")[0]), 135)
+            return ("OK", [" ".join(map(str, range(start, end+1))).encode()])
+        box.uid.side_effect = uid
+        with mock.patch.object(mailer.imaplib, "IMAP4_SSL", return_value=box), mock.patch.object(s, "now", return_value=first) as now:
+            for day, query, days, gmail, batch in ((first, (), 3, 4, range(6, 66)), (later, ("UID", "66:*"), 30, 31, range(66, 126)),
+                                                  (later, ("UID", "126:*"), 30, 31, range(126, 136))):
+                now.return_value = day; box.uid.reset_mock(); fetched.clear(); mailer.check_important("one")
+                box.uid.assert_any_call("SEARCH", *query, "SINCE", mailer._since(day - timedelta(days=days)))
+                box.uid.assert_any_call("SEARCH", "X-GM-RAW", f'"is:important newer_than:{gmail}d"')
+                self.assertEqual(fetched, list(batch))
+
     def test_typing_changes_only_after_yes(self):
         a, b = self.found(("AI Engineer", "Bolna", 4), ("ML Engineer", "Vertex Inc.", 2))
         self.write("skip vertex"); self.assertIn("Skip ML Engineer, Vertex", SAID[-1]["text"]); self.assertEqual(s.inbox("one")[b]["status"], "found")
@@ -1131,6 +1150,16 @@ class Flow(unittest.TestCase):
             self.assertFalse(setup.starts_here())
             setup.autostart(False)
             self.assertFalse(f.exists())
+
+    def test_says_when_it_is_back_after_a_real_break(self):
+        import time
+        bot.awake(); self.assertEqual(SAID, [])                                    # very first start: nothing to compare with
+        bot.state(awake_at=time.time() - 1800); bot.awake(); self.assertEqual(SAID, [])      # short sleep: stay quiet
+        bot.state(awake_at=time.time() - 6 * 3600 - 60); bot.awake(); bot.awake()
+        self.assertEqual([m["chat_id"] for m in SAID], [1, 2])                     # each person once
+        self.assertIn("about 6 hours", SAID[0]["text"]); self.assertNotIn("24 hours", SAID[0]["text"])
+        SAID.clear(); bot.state(awake_at=time.time() - 3 * 86400 - 60); bot.awake()
+        self.assertIn("about 3 days", SAID[0]["text"]); self.assertIn("send older ones again", SAID[0]["text"])
 
 
 if __name__ == "__main__":
