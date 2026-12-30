@@ -756,6 +756,17 @@ class Flow(unittest.TestCase):
         self.assertTrue((work / "JobHunt/data/nila/profile.json").is_file())
         self.assertEqual(tool("setup.py", "install").returncode, 0)                                         # safe to repeat
 
+    def test_cloning_beside_an_older_setup_brings_the_people(self):
+        import setup
+        box = Path(tempfile.mkdtemp()); new = box / "JobHunt"; new.mkdir()
+        s.write_json(box / "data/asha/profile.json", {"name": "Asha"}); s.write_json(box / "data/asha/pipeline.json", {"jobs": {"j1": {}}}); (box / "jh.py").write_text("old")
+        setup.bring(box, new); setup.signpost(box, new)
+        self.assertEqual(s.read_json(new / "data/asha/pipeline.json", {}), {"jobs": {"j1": {}}}); self.assertTrue((box / "data/asha/profile.json").is_file())
+        self.assertIn("jh.py", (box / "AGENTS.md").read_text(encoding="utf-8"))
+        s.write_json(new / "data/asha/profile.json", {"name": "Newer"}); setup.bring(box, new)
+        self.assertEqual(s.read_json(new / "data/asha/profile.json", {})["name"], "Newer")                    # never overwritten
+        (box / "AGENTS.md").write_text("mine"); setup.signpost(box, new); self.assertEqual((box / "AGENTS.md").read_text(), "mine")
+
     def test_background_start_opens_the_dashboard(self):
         import socket, subprocess, time
         with socket.socket() as x:

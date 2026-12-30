@@ -154,12 +154,22 @@ def fetch(target):
     tmp.rmdir()
 
 
+def bring(here, target):
+    """Copy the people from an older setup in the folder above. The old folder is never changed, and nobody here is overwritten."""
+    old, now = here / "data", target / "data"
+    if here == target or not old.is_dir() or not any(old.glob("*/profile.json")) or any(now.glob("*/profile.json")):
+        return
+    shutil.copytree(old, now, dirs_exist_ok=True)
+    print(f"Copied the people already in {old}. The old folder is unchanged, but use {target} from now on.", flush=True)
+
+
 def signpost(here, target):
     """People often keep chatting in the folder above the project, so leave a note there for the AI. Never changes a file that exists."""
     if target.parent != here or here == Path.home():
         return
     note = (f"# JobHunt is in `{target.name}/`\n\nFor anything about jobs, resumes (including making a resume PDF), applications or outreach, "
-            f"read `{target.name}/AGENTS.md` first and work inside `{target.name}/`.\n")
+            f"read `{target.name}/AGENTS.md` first and work inside `{target.name}/`. "
+            f"Older job search scripts or data next to it (such as `jh.py`, `feeds.py`, `makepack.py`, `data/`) are out of date: don't use them.\n")
     for name, text in (("AGENTS.md", note), ("CLAUDE.md", "@AGENTS.md\n")):
         if not (here / name).exists():
             (here / name).write_text(text, encoding="utf-8")
@@ -176,16 +186,18 @@ def install(folder=None):
         fetch(target)
         if not s.is_project(target):
             raise s.Refused(f"the download in {target} is not complete")
-        old = here / "data"
-        if old.is_dir() and any(old.glob("*/profile.json")) and not (target / "data").exists():
-            shutil.copytree(old, target / "data")
-            print(f"Copied the people already in {old}. The old folder is unchanged, but use the new one from now on.", flush=True)
+        bring(here, target)
         signpost(here, target)
         try:
             s.POINTER.write_text(str(target), encoding="utf-8")
         except OSError:
             print(f"Could not save the location in {s.POINTER}. Always work inside {target}.", flush=True)
         return subprocess.run([sys.executable, str(target / "job-hunt/scripts/setup.py"), "install"], cwd=target).returncode
+    if not os.environ.get("JOBHUNT_HOME") and s.is_project(s.ROOT):      # the project was cloned into a folder that is already in use
+        above = s.ROOT.parent
+        if any((above / "data").glob("*/profile.json")):
+            bring(above, s.ROOT)
+            signpost(above, s.ROOT)
     if not resume.pdf_reader():
         subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "pypdf"])
         importlib.invalidate_caches()
