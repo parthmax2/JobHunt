@@ -1,16 +1,14 @@
 # Setup
 
-You need Windows, Python 3.12 or newer, and Chrome. In a terminal opened in this folder's parent (the one with `AGENTS.md`):
+You need Windows, Python 3.12 or newer, and Chrome. Open your own terminal in the folder with `AGENTS.md` and run:
 
 ```
-python job-hunt/scripts/setup.py install          gets pypdf and the resume compiler
-python job-hunt/scripts/setup.py                  what is ready, and the next step for what isn't
-python job-hunt/scripts/setup.py person asha      add a person: asks for links, Telegram and Gmail
-python job-hunt/scripts/setup.py autostart on     start the bot and dashboard at every login
-python job-hunt/scripts/run.py start              start them now and print the dashboard link
+python job-hunt/scripts/setup.py start
 ```
 
-Then give Claude or Codex your resume and say: "use max-resume to build the profile for asha from my resume". Messages and resumes use only facts from that profile.
+Use your first name. Press Enter to leave Telegram, Gmail or starting at login for later. Run the same command again to finish. Setup shows the dashboard link and the sentence to give Claude or Codex with your resume. In the commands below, replace `asha` with your name.
+
+To update, run `python job-hunt/scripts/setup.py update`. In a zip copy, look in `share/before-update-…` for earlier files. Copy them back to the same places to undo a replacement.
 
 Passwords are typed hidden in your own terminal and saved in `private/config.json`. Never paste them into a chat. The sections below explain each step.
 
@@ -32,7 +30,7 @@ After you approve, **Open on computer & copy** opens the profile and copies the 
 `python job-hunt/scripts/setup.py install` gets everything. Without the compiler, a built-in maker draws the same design. By hand: `python -m pip install pypdf`, then put `tectonic.exe` from https://github.com/tectonic-typesetting/tectonic/releases in `tools/tectonic/`. The look lives in `max-resume/assets/resume_template.tex`. Rebuild a master with `python job-hunt/scripts/resume.py <person>`.
 
 ## Form filler
-`setup.py install` gets it. By hand: `pip install playwright`, then `python -m playwright install chromium`.
+`python job-hunt/scripts/setup.py install` gets the form filler and its browser.
 
 It fills names, contact details, links, city, country, the resume and answers you gave before, on most job sites. Everything else is outlined in yellow for you: dates, consent boxes, long answers and personal questions. Workday needs you to sign in first; SmartRecruiters may not load in it, so fill that one in your own browser.
 

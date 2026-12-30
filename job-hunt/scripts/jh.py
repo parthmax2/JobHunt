@@ -41,7 +41,7 @@ def proofs(person):
     return {x["slug"] for x in p.get("projects", [])} | {x["company"] for x in p.get("experience", [])}
 
 
-def make_message(person, d, cid, m):
+def make_message(person, d, cid, m, allow_gap=False):
     c = d["contacts"][cid]
     need(m, ["kind", "channel"] + (["body"] if m.get("kind") != "connect" else []), "message")
     m = {**m, "body": m.get("body") or ""}
@@ -70,7 +70,7 @@ def make_message(person, d, cid, m):
         first = s.sent_to(d, cid)
         if first and first[0].get("subject"):
             row["subject"] = "Re: " + first[0]["subject"].removeprefix("Re: ")
-    problems = s.lint(row, person)
+    problems = s.lint(row, person, allow_gap)
     if problems:
         raise s.Refused("message: " + "; ".join(problems))
     s.attachment(row)
@@ -81,6 +81,9 @@ def make_message(person, d, cid, m):
                 x["status"] = "skipped"
     mid = s.new_id("m")
     d["messages"][mid] = row
+    if row["kind"] == "reply":
+        c.pop("last_reply", None)
+        c.pop("reply_on_card", None)
     return mid
 
 

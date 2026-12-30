@@ -11,7 +11,7 @@
 
 <p align="center">Created by <a href="https://github.com/parthmax2">Saksham Pathak</a></p>
 
-<p align="center">Finds companies, writes personal outreach, tailors your resume to each job and fills application forms.<br><b>You approve every message and submit every application.</b></p>
+<p align="center">Finds companies, writes personal outreach, tailors your resume to each job and fills application forms.<br><b>You review every message and application before it goes out.</b></p>
 
 <p align="center"><a href="https://jobhunt-assistant.vercel.app">Website</a> · <a href="#try-it-in-one-minute">Try it</a> · <a href="#quick-start">Quick start</a> · <a href="#how-it-works">How it works</a> · <a href="#faq">FAQ</a> · <a href="job-hunt/SETUP.md">Full setup guide</a></p>
 
@@ -44,33 +44,24 @@ python job-hunt/scripts/demo.py
 1. **Find.** Say "run the daily job hunt for asha" in Claude Code or Codex, or send a screenshot of a job post to your Telegram bot.
 2. **Review.** You get a draft message and resume. Approve, edit or skip it.
 3. **Send.** Approved emails go out from your Gmail. For LinkedIn, the dashboard opens the profile and copies the text, and you press send.
-4. **Apply.** Press **Fill the form**, check it, and submit it yourself.
+4. **Apply.** Press **Fill the form**, check it, and submit. If you turn on applying from Telegram, the bot can submit once after you tap **Submit application** under the exact answers. This is off by default.
 5. **Follow up and learn.** Reminders arrive on time, and simple A/B tests show which messages work.
 
 ## Quick start
 
-You need Windows 10 or 11, Python 3.12+, Chrome, and Claude Code or Codex. The easiest way is to paste this into Claude Code or Codex, in an empty folder:
-
-> Clone https://github.com/parthmax2/JobHunt, run `python job-hunt/scripts/setup.py install` in it, then help me get started.
-
-Or do it yourself:
+On Windows 10 or 11, with Git, Python 3.12+, Chrome and Claude Code or Codex, open a terminal and run:
 
 ```bash
 git clone https://github.com/parthmax2/JobHunt.git
 cd JobHunt
-python job-hunt/scripts/setup.py install         # gets pypdf and the resume compiler
-python job-hunt/scripts/setup.py                 # what is ready, and the next step
-python job-hunt/scripts/setup.py person asha     # add yourself, using your own first name
-python job-hunt/scripts/run.py start             # start the dashboard (and the bot) and print the link
+python job-hunt/scripts/setup.py start
 ```
 
-Then open the folder in Claude Code or Codex and say:
+Setup prints the dashboard link and what to say to Claude or Codex. Telegram, Gmail and starting at login are optional. Approved emails go to your own inbox until you turn off test mode. [Full setup guide](job-hunt/SETUP.md)
 
-> Use max-resume to build the profile for asha from my resume.
+## How to update
 
-> Run the daily job hunt for asha.
-
-It starts in test mode, so approved emails go to your own inbox until you switch it off. [SETUP.md](job-hunt/SETUP.md) covers Telegram, Gmail, the resume compiler and the form filler.
+In the JobHunt folder, run `python job-hunt/scripts/setup.py update`. If you downloaded a zip, earlier copies of replaced files go in a dated folder under `share/`.
 
 ## The two skills
 
@@ -88,7 +79,7 @@ job-hunt needs the whole project. If only its folder gets installed, it says so 
 ## What it never does
 
 - Send a message you haven't approved
-- Submit an application for you
+- Submit an application without your approval of the exact answers
 - Click, read or scrape LinkedIn
 - Guess an email address
 - Invent a fact about you
@@ -96,7 +87,7 @@ job-hunt needs the whole project. If only its folder gets installed, it says so 
 ## FAQ
 
 ### Is this an auto-apply bot?
-No. It prepares the application and fills the form, but you check it and press Submit. That keeps wrong answers and spam out of your name.
+You choose each application and check the answers. Submit the form yourself, or switch on applying from Telegram and tap **Submit application** for that form.
 
 ### Can it get my LinkedIn account banned?
 JobHunt never controls or reads LinkedIn. It opens a profile in normal Chrome and copies your text, and you do the rest by hand. It also limits you to 10 connection requests a day by default.

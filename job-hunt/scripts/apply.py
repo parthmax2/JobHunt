@@ -45,7 +45,8 @@ def already(person, d, company, title, url, jid=None, mid=None):
     """(why this job must not be applied to again or None, a warning about the same company or None)."""
     mine, sites, warn = d["companies"], rows(person), None
     ours = lambda cid: firm(mine.get(cid, {}).get("name")) == firm(company)
-    same = lambda i, j: i == jid or link(url) and link(j.get("url")) == link(url) or ours(j.get("company")) and role(j.get("title")) == role(title)
+    urls = {link(url), link(d["jobs"].get(jid, {}).get("apply_url"))} - {""}
+    same = lambda i, j: i == jid or urls.intersection((link(j.get("url")), link(j.get("apply_url")))) or ours(j.get("company")) and role(j.get("title")) == role(title)
     for i, j in d["jobs"].items():
         site = sites.get(i, {}).get("status")
         if not same(i, j):
@@ -66,9 +67,13 @@ def already(person, d, company, title, url, jid=None, mid=None):
         if ours(c.get("company")):
             warn = f'you already emailed {company} an application: "{m.get("subject") or ""}"'
     for r in s.inbox(person).values():                       # they said they applied themselves
-        if r["status"] == "applied" and (link(url) and link(r.get("url")) == link(url) or firm(r.get("company")) == firm(company) and role(r.get("title")) == role(title)):
+        if r["status"] == "applied" and (link(r.get("url")) in urls or firm(r.get("company")) == firm(company) and role(r.get("title")) == role(title)):
             return "you said you already applied for this job", None
     return None, warn
+
+
+class AlreadyApplied(s.Refused):
+    pass
 
 
 def check(person, d, jid):
@@ -81,7 +86,7 @@ def check(person, d, jid):
         raise s.Refused(why)
     why, warn = already(person, d, co["name"], j["title"], j["url"], jid)
     if why:
-        raise s.Refused(why)
+        raise AlreadyApplied(why)
     return warn
 
 
@@ -154,7 +159,11 @@ def approve(person, jid, shown):
             raise s.Refused("the answers changed since that message. Check the newest one")
         check(person, d, jid)
         log("form_approved", job=jid, kind=a["kind"])
-        return _save(person, r, jid, status="approved", approved_at=s.stamp(), ok={**a.get("ok", {}), shown: a["kind"]}, error=None)
+        approved = _save(person, r, jid, status="approved", approved_at=s.stamp(), ok={**a.get("ok", {}), shown: a["kind"]}, error=None)
+    import form_fill
+    form_fill.remember(person, {f["label"]: f["value"] for f in a["fields"] if f["type"] not in ("tick", "file", "checks")
+                               and f["value"] and f["value"] == a.get("given", {}).get(f["key"])})
+    return approved
 
 
 def claim(person, jid, fp):

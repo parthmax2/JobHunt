@@ -265,6 +265,11 @@ def check_important(person):
     if new:
         keep = [m for m in seen.get("mail", []) if (s.now() - s.parse(m["at"])).days < 14]
         s.write_json(path, {"era": era, "last": max(new), "mail": (keep + out)[-60:]})
+        news = [m["job"] for m in out if m["job"] and m["kind"] in ("interview", "rejected", "offer")]
+        if news:
+            with s.tx(person) as (d, log):
+                for jid in news:
+                    d["jobs"][jid]["application_news"] = s.stamp()
     return out
 
 
@@ -279,9 +284,9 @@ def _html(msg):
 def check_replies(person):
     """Read-only inbox check for contacts who were emailed. Returns [(contact id, kind, text)].
     A reply counts when it comes from their address, or from anyone answering in the same conversation."""
-    acc, d, found, other = account(person), s.load(person), [], {}
+    acc, d, found, other, cursors = account(person), s.load(person), [], {}, {}
     waiting = {cid: c for cid, c in d["contacts"].items()
-               if c.get("email") and not c.get("replied_at") and c.get("stage") != "closed"
+               if c.get("email") and c.get("stage") != "closed"
                and any(m["channel"] == "email" for m in s.sent_to(d, cid))}
     if not acc or not waiting:
         return found
@@ -289,6 +294,7 @@ def check_replies(person):
     try:
         box.login(acc["address"], acc["app_password"])
         box.select("INBOX", readonly=True)
+        era = str(box.response("UIDVALIDITY")[1]) if any(c.get("reply_uid") for c in waiting.values()) else None
         for cid, c in waiting.items():
             first = s.parse(s.sent_to(d, cid)[0]["sent_at"])
             day = (first - timedelta(days=1))
@@ -299,14 +305,34 @@ def check_replies(person):
                                 *(("thread", f'(HEADER {h} "{t}" SINCE {since})') for t in threads for h in ("In-Reply-To", "References")),
                                 ("bounce", f'(FROM "mailer-daemon" TEXT "{addr}" SINCE {since})')):
                 hit = None
+                same_box = c.get("reply_uid") and c.get("reply_era") == era
+                if same_box:
+                    query = query[:-1] + f' UID {c["reply_uid"] + 1}:*)'
                 for i in reversed(box.search(None, query)[1][0].split()[-5:]):      # newest first; an auto-reply must not hide a real one
-                    msg = email.message_from_bytes(box.fetch(i, "(BODY.PEEK[])")[1][0][1], policy=email.policy.default)
+                    head, raw = box.fetch(i, "(UID BODY.PEEK[])")[1][0]
+                    uid = re.search(rb"\bUID (\d+)", head)
+                    if same_box and uid and int(uid[1]) <= c["reply_uid"]:
+                        continue
+                    msg = email.message_from_bytes(raw, policy=email.policy.default)
+                    if c.get("replied_at") and not same_box:    # older tracker, or the mailbox was rebuilt
+                        try:
+                            if parsedate_to_datetime(str(msg["Date"])).astimezone() <= s.parse(c["replied_at"]):
+                                continue
+                        except (TypeError, ValueError):
+                            continue
                     who = parseaddr(str(msg["From"]))[1].lower()
                     if kind != "bounce" and (str(msg.get("Auto-Submitted", "no")).lower() != "no" or who == acc["address"].lower()
                                              or who.startswith(("mailer-daemon", "postmaster", "no-reply", "noreply"))
                                              or kind == "reply" and who != addr.lower()):
                         continue                     # out-of-office, our own copy, or a mail system
-                    hit = (cid, "bounce" if kind == "bounce" else "reply", _text(msg)[:1500])
+                    body = _text(msg) or " ".join(re.sub(r"<[^>]+>", " ", _html(msg)).split())
+                    if kind != "bounce" and (CODE.search(body) or CODE.search(str(msg["Subject"] or ""))):
+                        continue
+                    hit = (cid, "bounce" if kind == "bounce" else "reply", body[:1500])
+                    if uid:
+                        if era is None:
+                            era = str(box.response("UIDVALIDITY")[1])
+                        cursors[cid] = {"reply_uid": int(uid[1]), "reply_era": era}
                     if kind == "thread" and who != addr.lower():
                         other[cid] = who
                     break
@@ -319,8 +345,21 @@ def check_replies(person):
         except Exception:
             pass
     for cid, kind, text in found:
-        s.set_stage(person, cid, "replied" if kind == "reply" else "closed")
         with s.tx(person) as (d, log):
+            stage = d["contacts"][cid].get("stage")
+            if stage == "closed":
+                continue
+            stage = stage if stage in ("interview", "offer") else "replied"
+            s.record_stage(d, log, cid, stage if kind == "reply" else "closed")
+            if kind == "reply":
+                c = d["contacts"][cid]
+                c.update(replied_at=s.stamp(), reply_key=s.new_id("r"), reply_shown=False, **cursors.get(cid, {}))
+                c.pop("answer_requested", None)
+                c.pop("reply_on_card", None)
+                c.pop("writing", None)
+                for m in d["messages"].values():
+                    if m["contact"] == cid and m["kind"] == "reply" and m["status"] in ("draft", "approved", "manual"):
+                        m["status"] = "skipped"
             d["contacts"][cid]["last_reply" if kind == "reply" else "closed_reason"] = \
                 text if kind == "reply" else "email bounced"
             for m in d["messages"].values() if kind == "bounce" else ():      # it never arrived, so they have not applied

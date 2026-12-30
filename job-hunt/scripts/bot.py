@@ -1,7 +1,7 @@
 """Telegram approval bot. Run: python bot.py   (stop with Ctrl+C)"""
-import html, json, re, secrets, subprocess, sys, time, urllib.error, urllib.request, uuid
+import html, json, re, secrets, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 from pathlib import Path
-import apply, form_fill, jh, linkedin_open, lists, mailer, run, store as s, talk
+import apply, form_fill, jh, linkedin_open, lists, mailer, replies, run, store as s, talk
 
 ASKING = re.compile(r"\b(updates?|status|progress|(is|are) (it|they|that|this|my \w+) (done|ready)|(done|ready) ?(yet|\?)|how long|how much time|where is|what happened|kya hua|ho gaya|hua kya|kitna time)(\b|$|(?<=\?))", re.I)
 SMALL_TALK = re.compile(r"^\W*(ok(ay)?|thanks?( you)?|thx|hi+|hello|hey|yes|no|cool|great|nice|fine|theek( hai)?|thik( hai)?|achha?|haan?|nahi)\W*$", re.I)
@@ -122,6 +122,8 @@ def send_card(person, chat, mid):
     if m.get("subject"):
         lines.append(f'<b>{x(m["subject"])}</b>')
     lines.append(f'<blockquote>{x(m["body"] or NO_NOTE)}</blockquote>')
+    if m["kind"] == "reply" and re.search(r"\[[^\]]*\]", m["body"]):
+        lines.append("✏️ Tap Edit to fill in the part in brackets before approving.")
     if m.get("attachment"):
         send_file(chat, s.attachment(m), f'Resume for {c["name"]}, {co["name"]}')
         lines.append("📎 With the resume above")
@@ -376,6 +378,8 @@ def show_form(person, chat, jid, a):
         for n, f in enumerate(a["fields"], 1):
             v = f["value"]
             lines.append(f'{n}. {x(f["label"], 120)}\n    ' + (f"<b>{x(v, 700)}</b>" + (f" ({len(v)} characters)" if len(v) > 700 else "") if v else "<i>left empty</i>"))
+            if f.get("earlier"):
+                lines[-1] += " (from your earlier answer)"
         lines += ["", "To change one, reply like this: <code>3 = new answer</code>", "The picture shows the whole page." if Path(a["shot"]).is_file() else ""]
         parts = [""]
         for line in lines:
@@ -405,7 +409,8 @@ def show_form(person, chat, jid, a):
     elif status == "duplicate":
         say(chat, f"🔂 {name}: {note}. Nothing was sent.", [[btn("✅ Mark as applied", "ja", jid)]])
     elif status == "failed":
-        say(chat, f'❌ {name}: {note}. Nothing was submitted.\n{s.load(person)["jobs"][jid]["url"]}\n\nYou can finish it yourself: I open it on your computer and fill what I can.',
+        job = s.load(person)["jobs"][jid]
+        say(chat, f'❌ {name}: {note}. Nothing was submitted.\n{job.get("apply_url") or job["url"]}\n\nYou can finish it yourself: I open it on your computer and fill what I can.',
             [[btn("🖥 Open it on my computer", "fo", jid)], [again, mine], [btn("⏭ Skip this job", "do", "skip", jid)]])
 
 
@@ -466,8 +471,6 @@ def form_text(person, chat, text):
 def save_answer(person, chat, jid, key, value, fp=None):
     f = apply.answer(person, jid, key, value, fp)
     label = f["label"]
-    if value.strip() != "-" and f["type"] != "tick":
-        form_fill.remember(person, {label: value.strip()})    # the same question is not asked twice; private ones are never kept
     say(chat, f"👍 {job_name(person, jid)}\n{label}: {value.strip()}\nPutting it in now.")
 
 
@@ -639,20 +642,27 @@ def plan(person):
     d = s.load(person)
     st, due = s.stats(d), [r for r in s.followups_due(d) if r["is_due"] and not r["drafted"]]
     prep = [j["title"] for j in d["jobs"].values() if j["status"] == "wanted" and not j.get("resume")]
-    stale, answer = s.stale_requests(d), [c["name"] for c in d["contacts"].values() if c.get("stage") == "replied"]
+    stale = s.stale_requests(d)
     many = lambda n, one, more: f"{n} {one if n == 1 else more}"
     busy = sum(r["status"] in ("new", "working") for r in s.inbox(person).values())
-    rows = [f"💬 <b>Answer {x(n)}</b>" for n in answer]
-    rows += [f'✅ {many(st["waiting_approval"], "message", "messages")} to approve'] if st["waiting_approval"] else []
-    rows += [f'🔁 Follow up with {x(r["name"])}, {x(r["company"])}' for r in due]
+    rows = [f'💬 {x(c["name"])} replied. Tap the draft button under their email.' for c in d["contacts"].values() if c.get("reply_on_card")]
+    rows += [f'💬 Answer {x(c["name"])} in your chat.' for c in d["contacts"].values()
+             if c.get("stage") == "replied" and not c.get("email") and not c.get("last_reply")]
+    rows += [f'✅ {many(st["waiting_approval"], "message", "messages")} to review. Tap /next'] if st["waiting_approval"] else []
+    rows += [f'📬 Any news about {x(j["title"])} at {x(d["companies"][j["company"]]["name"])}? Use the buttons under the reminder.'
+             for j in d["jobs"].values() if j["status"] == "applied" and j.get("reminder_step") in ("ask", "heard") and not j.get("application_news")]
+    for r in due:
+        if any(m.get("auto_followup") == r["number"] and m["contact"] == r["contact"] and m["status"] == "skipped" for m in d["messages"].values()):
+            continue
+        note = ("Sending is paused. Tap /resume to prepare it." if state().get(f"paused_{person}") else
+                "Ask Claude or Codex to write it." if replies.tries(d["contacts"][r["contact"]], r["number"]) >= 2 else "I'll prepare a draft.")
+        rows.append(f'🔁 Follow up with {x(r["name"])}, {x(r["company"])}. {note}')
     rows += [f"📄 Prepare: {x(t, 80)}" for t in prep]
     ready = [i for i in talk.items(person) if i["state"] == "prepared, not applied yet"]
     rows += [f'📝 {many(len(ready), "prepared application", "prepared applications")} you have not sent. Tap /pending'] if ready else []
     rows += [f'⏳ {many(len(stale), "request", "requests")} unanswered for {s.STALE_DAYS} days'] if stale else []
     rows += [f"⏳ {many(busy, 'post is', 'posts are')} being prepared"] if busy else []
     text = "<b>☀️ Your plan today</b>\n" + ("\n".join(rows) or "Nothing is waiting.")
-    if answer or due or prep or stale or st["waiting_approval"] < 5:
-        text += f"\n\nTell Claude or Codex:\n<code>run the daily job hunt for {x(person)}</code>"
     return text
 
 
@@ -673,12 +683,27 @@ def ask_gaps(person, chat, iid=None):
     say(chat, "📚 Looking at what would help most. About a minute…")
 
 
-def on_button(chat, data, mid=None):
+def on_button(chat, data, mid=None, shown_text=""):
     person = person_for(chat)
     if not person:
         return
     act, ident, *rest = data.split(":")
-    if act == "a":
+    if act == "answer":
+        with s.tx(person) as (d, log):
+            c = d["contacts"].get(ident, {})
+            if c.get("reply_on_card") and rest == [c["reply_key"]] and c.get("stage") != "closed":
+                if " replied\n" in shown_text:
+                    c["last_reply"] = shown_text.split(" replied\n", 1)[1][:1500]
+                    c.pop("reply_on_card")
+            if not c.get("last_reply") or c.get("stage") == "closed" or rest != [c.get("reply_key")]:
+                raise s.Refused("that reply is no longer waiting. Tap /next for drafts, or answer from your inbox")
+            if c.get("answer_requested") or c.get("writing"):
+                raise s.Refused("I'm already preparing a draft. Check /next in a minute")
+            c["answer_requested"] = True
+        say(chat, "I'll draft your answer and bring it here to check.")
+    elif act == "news":
+        application_answer(person, chat, ident, rest)
+    elif act == "a":
         old = s.load(person)["messages"].get(ident, {})
         if old.get("channel") == "email" and old["status"] == "draft" and rest[1:] != ["test" if mailer.test_mode() else "live"]:
             say(chat, "⚠️ Nothing was sent. This card is from before test mode changed, so here is a new one. Check where it goes, then approve.")
@@ -879,11 +904,15 @@ def on_text(chat, text):
     if not person:
         if text.startswith("/start"):
             joined = connect(chat, text[6:].strip())
-            say(chat, f"✅ Connected. Hi {s.profile(joined).get('name', joined).split()[0]}!\n\n{HELP}" if joined else
-                f"This chat isn't connected yet. On the computer, run: python job-hunt/scripts/setup.py person <name>\nThen open the link it shows. (Your Telegram ID is {chat}.)")
+            if joined:
+                welcome(joined, chat)
+            else:
+                say(chat, "This chat isn't connected yet. On the computer, run: python job-hunt/scripts/setup.py person <name> telegram\nThen open the link it shows.")
         return
     editing = state().get(f"edit_{person}")
-    if text == "/cancel":
+    if text.split()[:1] == ["/start"]:
+        welcome(person, chat)
+    elif text == "/cancel":
         state(**{f"edit_{person}": None})
         say(chat, "Okay.")
     elif editing and not text.startswith("/"):
@@ -968,7 +997,7 @@ def handle(update):
             pass                                   # old button press; still handle it
     try:
         if q:
-            on_button(chat["id"], q["data"], q["message"].get("message_id"))
+            on_button(chat["id"], q["data"], q["message"].get("message_id"), q["message"].get("text", ""))
             if q["data"].split(":")[0] not in ("e", "o", "info", "i", "r", "jl", "do", "fv", "qa", "qh", "gap", "mj", "fo") and q["message"].get("message_id"):
                 try:                               # this card is dealt with, so its buttons go away
                     api("editMessageReplyMarkup", chat_id=chat["id"], message_id=q["message"]["message_id"], reply_markup={"inline_keyboard": []})
@@ -998,6 +1027,35 @@ def handle(update):
 
 
 # ---------- timed work ----------
+def welcome(person, chat):
+    import setup
+    prof = s.profile(person)
+    first = "Open /today for your plan." if prof.get("projects") or prof.get("experience") else "Give Claude or Codex your resume and say: " + setup.PROFILE.format(person)
+    say(chat, f"Welcome to JobHunt!\n1. {first}\n2. Send a job post here or open /jobs.\n3. Open /pending to review what’s ready.\n/help lists all commands.")
+
+
+def check_version():
+    if time.time() - state().get("version_at", 0) >= 86400:
+        state(version_at=time.time())
+        threading.Thread(target=update_notices, daemon=True).start()
+
+
+def update_notices():
+    import setup
+    path = s.PRIVATE / "update-notices.json"
+    notices = s.read_json(path, {})
+    version = setup.newer()
+    for person, me in s.config().get("people", {}).items():
+        chat = me.get("telegram_id")
+        if version and chat and notices.get(person) != version:
+            try:
+                say(chat, "A new version of JobHunt is ready. On the computer, run: python job-hunt/scripts/setup.py update")
+                notices[person] = version
+                s.write_json(path, notices)
+            except (OSError, ValueError):
+                pass
+
+
 def trouble(where, e):
     """Kept on this computer for fixing later. Only the kind of problem and the line, never messages, names or the token."""
     import traceback
@@ -1008,7 +1066,7 @@ def trouble(where, e):
 
 def tick(person, chat):
     """Each part on its own, so one that fails never stops the others."""
-    for name, part in (("sending", outgoing), ("plan", daily), ("posts", posts), ("typing", listen), ("forms", lambda p, c: apply.enabled(p) and forms(p, c)), ("mail", incoming)):
+    for name, part in (("sending", outgoing), ("plan", daily), ("posts", posts), ("typing", listen), ("forms", lambda p, c: apply.enabled(p) and forms(p, c)), ("mail", incoming), ("drafts", conversations), ("applications", lambda p, c: 9 <= s.now().hour < 21 and application_reminders(p, c))):
         try:
             part(person, chat)
         except Exception as e:
@@ -1071,7 +1129,7 @@ def daily(person, chat):
         show(chat, numbers(person))
     d = s.load(person)
     for mid, m in d["messages"].items():           # answers to real people should not wait
-        if m["kind"] == "reply" and m["status"] == "draft" and not m.get("card_sent"):
+        if (m["kind"] == "reply" or m.get("auto_followup")) and m["status"] == "draft" and not m.get("card_sent"):
             send_card(person, chat, mid)
 
 
@@ -1100,8 +1158,123 @@ def incoming(person, chat):
                           + (" You can still apply on their site." if jobs and d["jobs"][jobs[0]]["url"].startswith("http") else " If you find another address or a form, send it to me."),
                     [[btn("📝 Apply on the site", "do", "fill", jobs[0])]] if jobs and d["jobs"][jobs[0]]["url"].startswith("http") else None)
             else:
-                show(chat, f"<b>💬 {x(name)} replied</b>\n<blockquote>{x(text, 2500)}</blockquote>\nAnswer today. Tell Claude or Codex:\n<code>draft my answer to {x(d['contacts'][cid]['name'])}, for {x(person)}</code>",
-                    [[btn("🎤 Interview", "i", cid), btn("Close", "c", cid)]])
+                show_reply(person, chat, cid, s.load(person)["contacts"][cid])
+
+
+def show_reply(person, chat, cid, c, retry=False):
+    token = c.get("reply_key") or secrets.token_hex(4)
+    with s.tx(person) as (fresh, log):
+        fresh["contacts"][cid]["reply_key"] = token
+    note = "I couldn’t draft your answer. Tap Try again.\n" if retry else ""
+    show(chat, note + f'<b>💬 {x(who(person, cid))} replied</b>\n<blockquote>{x(c.get("last_reply") or "Open your inbox to read their message.", 2500)}</blockquote>',
+         [[btn("Try again" if retry else "✍️ Draft my answer", "answer", cid, token)], [btn("🎤 Interview", "i", cid), btn("Close", "c", cid)]])
+    with s.tx(person) as (fresh, log):
+        contact = fresh["contacts"][cid]
+        if contact.get("reply_key") == token:
+            contact.pop("last_reply", None)     # Telegram gives us the card text back only if the person taps it
+            contact.update(reply_shown=True, reply_on_card=True)
+
+
+def conversations(person, chat):
+    key = f"draft_{person}"
+    proc = WORK.get(key)
+    running = proc and proc.poll() is None
+    d = s.load(person)
+    for cid, c in d["contacts"].items():
+        if c.get("last_reply") and not c.get("reply_shown"):
+            show_reply(person, chat, cid, c)
+        if c.get("writing") and not running:
+            if c.get("last_reply") and c.get("answer_requested"):
+                show_reply(person, chat, cid, c, retry=True)
+            elif any(r["contact"] == cid and replies.tries(c, r["number"]) >= 2 for r in replies.due(d)):
+                say(chat, f'I couldn’t draft the follow-up. Ask Claude or Codex: Write my follow-up to {who(person, cid)} for {person}.')
+            with s.tx(person) as (fresh, log):
+                fresh["contacts"][cid].pop("writing", None)
+                fresh["contacts"][cid].pop("answer_requested", None)
+            return
+    if running:
+        return
+    candidates = [(cid, "reply", 0) for cid, c in d["contacts"].items() if c.get("answer_requested") and c.get("last_reply")]
+    if not state().get(f"paused_{person}") and replies.used_today(d) < 3:
+        candidates += [(r["contact"], "followup", r["number"]) for r in replies.due(d)
+                       if replies.tries(d["contacts"][r["contact"]], r["number"]) < 2]
+    if candidates:
+        cid, kind, number = candidates[0]
+        token = secrets.token_hex(8)
+        with s.tx(person) as (fresh, log):
+            c = fresh["contacts"][cid]
+            c["writing"] = token
+            if kind == "followup":
+                c.setdefault("followup_tries", {})[str(number)] = replies.tries(c, number) + 1
+        WORK[key] = start("replies.py", person, cid, kind, str(number), token)
+
+
+def application_reminders(person, chat):
+    d, today = s.load(person), str(s.now().date())
+    sent = sum(t[:10] == today for j in d["jobs"].values() for t in j.get("reminders", []))
+    mail = s.read_json(s.DATA / person / "mail_seen.json", {}).get("mail", [])
+    for jid, j in d["jobs"].items():
+        dates = j.get("reminders", [])
+        if sent >= 2:
+            break
+        if j["status"] != "applied" or not j.get("applied_at") or j.get("application_news") or j.get("reminder_done"):
+            continue
+        since = j.get("remind_after") if dates else j["applied_at"]
+        if len(dates) >= 2 or not since or (s.now() - s.parse(since)).days < 7:
+            continue
+        if any(m.get("job") == jid and m["status"] == "sent" and m["channel"] == "email" for m in d["messages"].values()):
+            continue
+        if any(m.get("job") == jid and m["kind"] in ("interview", "offer", "rejected") and m["at"] >= j["applied_at"] for m in mail):
+            continue
+        if any(m.get("job") == jid and (d["contacts"].get(m["contact"], {}).get("replied_at") or "") >= j["applied_at"] for m in d["messages"].values()):
+            continue
+        round_no = str(len(dates) + 1)
+        say(chat, f'Have you heard back about {job_name(person, jid)}?',
+            [[btn("✅ I heard back", "news", jid, round_no, "heard"), btn("🙅 No answer yet", "news", jid, round_no, "wait")],
+             [btn("🗄 Stop reminding", "news", jid, round_no, "stop")]])
+        with s.tx(person) as (fresh, log):
+            job = fresh["jobs"][jid]
+            job.setdefault("reminders", []).append(s.stamp())
+            job["reminder_step"] = "ask"
+            job.pop("remind_after", None)
+        sent += 1
+
+
+def application_answer(person, chat, jid, parts):
+    with s.tx(person) as (d, log):
+        j = d["jobs"].get(jid, {})
+        count = len(j.get("reminders", []))
+        if (len(parts) != 2 or not count or parts[0] != str(count) or j.get("status") != "applied" or
+                j.get("application_news") or j.get("reminder_step") not in ("ask", "heard")):
+            raise s.Refused("that reminder was already handled. Tap /today for your plan")
+        action = parts[1]
+        choices = ("heard", "interview", "rejected", "other") if j["reminder_step"] == "heard" else ("heard", "wait", "stop")
+        if action not in choices:
+            raise s.Refused("use the buttons on the latest reminder")
+        company = d["companies"][j["company"]]["name"]
+        name = f'{j["title"]}, {company}'
+        buttons = None
+        j["reminder_step"] = "done"
+        if action == "heard":
+            j["reminder_step"] = "heard"
+            text = f'What did you hear about {name}?'
+            buttons = [[btn(label, "news", jid, parts[0], a) for label, a in zip(("Interview", "Rejected", "Something else"), ("interview", "rejected", "other"))]]
+        elif action == "wait":
+            known = [c["name"] for c in d["contacts"].values() if c["company"] == j["company"]]
+            text = (f'You already know at {company}: {", ".join(known)}.' if known else
+                    f'Give Claude or Codex this sentence:\nFind a contact at {company} for the {j["title"]} role for {person}.')
+            j["remind_after"] = s.stamp()
+            text += "\nI'll ask once more in a week." if count == 1 else "\nThat was the last reminder."
+        else:
+            j["reminder_done"] = True
+            if action in ("interview", "rejected"):
+                j["status"] = action
+                j.setdefault("stage_dates", {}).setdefault(action, s.stamp())
+            if action != "stop":
+                j["application_news"] = s.stamp()
+            log("job", job=jid, status=j["status"], update=action)
+            text = f'Recorded for {name}. No more reminders for this job.'
+    say(chat, text, buttons)
 
 
 def main():
@@ -1131,6 +1304,7 @@ def main():
         if time.time() - state().get("boards_at", 0) > 3600:
             state(boards_at=time.time())
             start("boards.py")
+        check_version()
         for person in s.people():
             chat = s.config().get("people", {}).get(person, {}).get("telegram_id")
             if chat:

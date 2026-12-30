@@ -1,4 +1,6 @@
 """Guided setup.
+  python setup.py start              guided setup in your own terminal
+  python setup.py update             get the newest version
   python setup.py                    shows what is ready and what to do next
   python setup.py install [folder]   gets everything needed: the whole project, pypdf and the resume compiler
   python setup.py new <name> "<Full Name>"   adds a person with an empty profile; no questions, no passwords
@@ -8,7 +10,7 @@
   python setup.py check              looks for private details in the files git would publish (runs before each commit)
   python setup.py share              makes a clean copy for other people in share/, without your data
 Passwords are typed here, hidden, and saved only in private/config.json. Never paste them into a chat."""
-import getpass, importlib, io, json, os, re, secrets, shutil, smtplib, subprocess, sys, time, urllib.request, zipfile
+import filecmp, getpass, http.client, importlib, io, json, os, re, secrets, shutil, smtplib, subprocess, sys, tempfile, time, urllib.request, zipfile
 from datetime import timedelta
 from pathlib import Path
 import form_fill, resume, run, store as s
@@ -16,7 +18,9 @@ import form_fill, resume, run, store as s
 CONFIG = {"telegram_token": "", "test_mode": True, "daily_new_emails": 10, "daily_connects": 10, "undo_seconds": 60,
           "morning_hour": 9, "evening_hour": 20, "people": {}}
 REPO = "https://github.com/parthmax2/JobHunt"
+PUBLIC_API = "https://api.github.com/repos/" + REPO.split("github.com/")[1]
 TOKEN = r"\d+:[\w-]{30,}"
+PROFILE = "Use max-resume to build the profile for {} from my resume."
 
 
 def save_config(change):
@@ -48,7 +52,7 @@ def state():
     for p in s.people():
         me, prof = c.get("people", {}).get(p, {}), s.profile(p)
         rows += [(f"{p}: profile has work and proof", bool((prof.get("experience") or prof.get("projects")) and prof.get("skills")),
-                  f'tell Claude or Codex: "use max-resume to build the profile for {p} from my resume"'),
+                  f'tell Claude or Codex: "{PROFILE.format(p)}"'),
                  (f"{p}: Telegram", bool(me.get("telegram_id")), f"{scripts}setup.py person {p} telegram"),
                  (f"{p}: email", bool((me.get("email") or {}).get("app_password")), f"{scripts}setup.py person {p} email")]
     return rows
@@ -137,7 +141,7 @@ def gmail(slug, usual):
             return print("  Couldn't reach Gmail, so it was not saved. Try again later.")
 
 
-def person(slug, only=None):
+def person(slug, only=None, guided=False):
     if only:
         s.check_person(slug)
         telegram(slug) if only == "telegram" else gmail(slug, s.profile(slug).get("contact", {}).get("email"))
@@ -145,25 +149,44 @@ def person(slug, only=None):
     good_name(slug)
     path, new = s.DATA / slug / "profile.json", slug not in s.people()
     old = s.read_json(path, blank("", {}, {}))
-    print("Press Enter to keep what is in brackets, or to leave something for later.\n")
+    print("Press Enter to skip a question. You can add it later.\n" if guided else "Press Enter to keep what is in brackets, or to leave something for later.\n")
     c, js = old.setdefault("contact", {}), old.setdefault("jobSearch", {})
+    me = s.config().get("people", {}).get(slug, {})
+    answers = me.get("startAnswers", {})
+    def question(text, current="", rule=None):
+        if not guided:
+            return ask(text, current, rule)
+        if current or text in answers:
+            return current or answers[text]
+        answers[text] = ask(text, "", rule)
+        save_config(lambda cfg: cfg["people"].setdefault(slug, {}).update(startAnswers=answers))
+        return answers[text]
     js.setdefault("pitch", "")
-    old["name"] = ask("Full name", old.get("name", "")) or slug.title()
+    old["name"] = question("Full name", old.get("name", "")) or slug.title()
     for key, text, rule in (("email", "Email", r"[^@\s]+@[^@\s]+\.\w+"), ("phone", "Phone", r"[+\d][\d\s()-]{6,}"),
-                            ("linkedin", "LinkedIn link", r"https://\S+"), ("github", "GitHub link", r"https://\S+")):
-        c[key] = ask(text, c.get(key) or "", rule)
-    if new:
-        js["currentCity"] = old["location"] = ask("City you live in")
-        for key, text in (("targetRoles", "Roles you want, separated by commas"), ("locations", "Where you'd work, separated by commas")):
-            js[key] = [x.strip() for x in ask(text).split(",") if x.strip()]
-        js["noticePeriod"] = ask("Notice period")
-        js["minimumSalary"] = ask("Lowest pay you'd accept (kept private)")
-        boss = ask("Current employer, so they are never contacted")
+                            ("linkedin", "LinkedIn link", r"https://\S+"), ("github", "GitHub link", r"https://\S+")) if not guided else ():       # the resume has these
+        c[key] = question(text, c.get(key) or "", rule)
+    if new or guided:
+        if not guided:
+            js["currentCity"] = old["location"] = question("City you live in", js.get("currentCity") or old.get("location", ""))
+        for key, text in (("targetRoles", "Jobs you want (example: Data Analyst, BI Developer)"), ("locations", "Where you'd work (example: Pune, Remote)")):
+            if not js.get(key):
+                js[key] = [x.strip() for x in question(text).split(",") if x.strip()]
+        js["noticePeriod"] = question("Notice period (example: 30 days)", js.get("noticePeriod", ""))
+        js["minimumSalary"] = question("Lowest pay you'd accept (kept private)", js.get("minimumSalary", ""))
+        boss = question("Current employer, so they are never contacted")
         if boss:
             s.add_dnc("company", boss, f"current employer of {slug}")
     with s.lock():
         s.write_json(path, old)
-    save_config(lambda c: c["people"].setdefault(slug, {}))
+    if guided:
+        def finished(cfg):
+            entry = cfg["people"].setdefault(slug, {})
+            entry.pop("startAnswers", None)
+            entry["startProfileDone"] = True
+        save_config(finished)
+        return
+    save_config(lambda cfg: cfg["people"].setdefault(slug, {}))
     if not s.config()["people"][slug].get("telegram_id"):
         telegram(slug)
     if not (s.config()["people"][slug].get("email") or {}).get("app_password"):
@@ -178,25 +201,86 @@ def show(only=None):
             print(f'{"[ok]  " if ok else "[todo]"} {what}' + ("" if ok else f"\n         -> {step}"))
 
 
+def start():
+    if not sys.stdin or not sys.stdin.isatty():
+        return print("In your own terminal, run: python job-hunt/scripts/setup.py start")
+    if not s.READY:
+        return install(then="start")
+    print("Getting JobHunt ready. The first time can take a few minutes.", flush=True)
+    if install(quiet=True):
+        raise s.Refused("setup is unfinished. Follow the message above, then run setup.py start again.")
+    step = lambda n, text: print(f"\n--- Step {n} of 4: {text} ---")
+    step(1, "About you")
+    slug, name = who()
+    me, prof = s.config().get("people", {}).get(slug, {}), s.profile(slug) if slug in s.people() else {}
+    built = lambda: any(s.profile(slug).get(k) for k in ("experience", "projects"))
+    if prof and (me.get("startProfileDone") or built()):
+        print(f"Welcome back, {(prof.get('name') or slug).split()[0]}. Your details are already saved.")
+    else:
+        if not prof:
+            new(slug, name)
+        person(slug, guided=True)
+    def want(n, label, why, done):
+        step(n, label)
+        if done:
+            return print("Already done.")
+        return input(f"{why}\nDo this now? y = yes, Enter = later: ").strip().lower() in ("y", "yes")
+    if want(2, "Telegram", "Lets you check and approve everything from your phone.", me.get("telegram_id")):
+        telegram(slug)
+    if want(3, "Gmail", "Sends the emails you approve and spots replies. Needs a Google app password.", (me.get("email") or {}).get("app_password")):
+        gmail(slug, s.profile(slug).get("contact", {}).get("email"))
+    if os.name == "nt" and want(4, "Start with Windows", "Starts JobHunt by itself when you log in.", starts_here()):
+        autostart(True)
+    print("\nStarting JobHunt...\n" + run.background())
+    me = s.config().get("people", {}).get(slug, {})
+    later = [text for text, done in (("Telegram", me.get("telegram_id")), ("Gmail", (me.get("email") or {}).get("app_password")), ("Start with Windows", os.name != "nt" or starts_here())) if not done]
+    print("\nAll set." + (f" Left for later: {', '.join(later)}. Run this command again any time to add them." if later else ""))
+    print("\nWhat to do next: open this folder in Claude Code or Codex" + (f" and say:\n  Run the daily job hunt for {slug}." if built() else f", give it your resume and say:\n  {PROFILE.format(slug)}"))
+
+
+def who():
+    """(short name, full name). A known person is recognised; someone else with the same first name gets their own short name."""
+    while True:
+        name = " ".join(input("Your full name: ").split())
+        slug = re.sub(r"[^a-z]", "", (name.split() or [""])[0].lower())
+        if name and not re.fullmatch(r"[a-z]{2,30}", slug):
+            slug = input("A short name in English letters, such as asha: ").strip().lower()
+        while slug in s.people():
+            known = s.profile(slug).get("name") or slug
+            if s.plain(name) in (s.plain(known), s.plain(slug)) or input(f"{known} is already set up here. Is that you? y = yes, Enter = no: ").strip().lower() in ("y", "yes"):
+                return slug, known
+            slug = input("Choose another short name for yourself, such as asha2: ").strip().lower()
+        if re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", slug):
+            return slug, name
+        print("  That doesn't look right. Try again.")
+
+
 # ---------- install ----------
-def fetch(target):
+def fetch(target, archive=False):
     """The whole project from GitHub, with git when there is git."""
-    if shutil.which("git"):
+    if not archive and shutil.which("git"):
         if subprocess.run(["git", "clone", "--quiet", "--depth", "1", REPO + ".git", str(target)]).returncode:
             raise s.Refused("could not download the project. Check the internet connection, or allow network access if a sandbox blocks it")
         return
     try:
-        raw = urllib.request.urlopen("https://codeload.github.com/" + REPO.split("github.com/")[1] + "/zip/refs/heads/main", timeout=120).read()
-    except OSError as e:
+        version = latest()
+        raw = urllib.request.urlopen("https://codeload.github.com/" + REPO.split("github.com/")[1] + "/zip/" + version, timeout=120).read()
+    except (OSError, KeyError, TypeError, ValueError) as e:
         raise s.Refused(f"could not download the project ({type(e).__name__}). Check the internet connection, or allow network access if a sandbox blocks it")
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        top, tmp = z.namelist()[0].split("/")[0], target.with_name(target.name + ".part")
+        roots = {name.split("/")[0] for name in z.namelist()}
+        if len(roots) != 1 or not re.fullmatch(r"[\w-]+", top := roots.pop()):
+            raise s.Refused("the download is incomplete. Try again later.")
+        tmp = target.with_name(target.name + ".part")
         z.extractall(tmp)
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         target.rmdir()                                  # only ever an empty folder, checked by the caller
     shutil.move(str(tmp / top), str(target))
     tmp.rmdir()
+    if not archive and s.is_project(target):
+        s.write_json(target / ".jobhunt-version", version)
+    return version
 
 
 def bring(here, target):
@@ -220,7 +304,7 @@ def signpost(here, target):
             (here / name).write_text(text, encoding="utf-8")
 
 
-def install(folder=None):
+def install(folder=None, then="install", quiet=False):
     """Safe to run again. A skill folder on its own first gets the whole project, then that copy finishes the work."""
     if not s.READY:
         here = Path.cwd()
@@ -237,7 +321,7 @@ def install(folder=None):
             s.POINTER.write_text(str(target), encoding="utf-8")
         except OSError:
             print(f"Could not save the location in {s.POINTER}. Always work inside {target}.", flush=True)
-        return subprocess.run([sys.executable, str(target / "job-hunt/scripts/setup.py"), "install"], cwd=target).returncode
+        return subprocess.run([sys.executable, str(target / "job-hunt/scripts/setup.py"), then], cwd=target).returncode
     if not os.environ.get("JOBHUNT_HOME") and s.is_project(s.ROOT):      # the project was cloned into a folder that is already in use
         above = s.ROOT.parent
         if any((above / "data").glob("*/profile.json")):
@@ -261,10 +345,132 @@ def install(folder=None):
         r = subprocess.run([*build, str(tmp / "test.tex"), "--max-pages", "9", "--search-dir", str(Path(resume.compiler()).parent), "--no-backup"], capture_output=True, text=True, errors="replace")
         if r.returncode:
             print("LaTeX doesn't work here yet, so resumes will use the built-in maker, which gives the same design:\n" + (r.stdout + r.stderr)[-600:], flush=True)
+    if quiet and ok:
+        return 0
     print()
     show()
     print(f"\nProject folder: {s.ROOT}\nOpen this folder in Claude Code or Codex from now on." if ok else "\nNOT FINISHED: resumes can't be made yet. See the messages above, then run this again.")
     return 0 if ok else 1
+
+
+# ---------- update ----------
+def latest():
+    with urllib.request.urlopen(PUBLIC_API + "/commits/main", timeout=4) as reply:
+        version = json.load(reply)["sha"]
+    if not isinstance(version, str) or not re.fullmatch("[0-9a-f]{40}", version):
+        raise ValueError("missing version")
+    return version
+
+
+def newer():
+    """Ask about version numbers only. GitHub must confirm that main is ahead of this copy."""
+    try:
+        if (s.ROOT / ".git").exists():
+            installed = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=s.ROOT, capture_output=True,
+                                       check=True, timeout=2).stdout.decode("ascii").strip()
+        else:
+            installed = s.read_json(s.ROOT / ".jobhunt-version", "")
+        if not re.fullmatch("[0-9a-f]{40}", installed):
+            return
+        version = latest()
+        if installed == version:
+            return
+        with urllib.request.urlopen(f"{PUBLIC_API}/compare/{installed}...{version}?per_page=1", timeout=4) as reply:
+            if json.load(reply)["status"] == "ahead":
+                return version
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return
+
+
+def update_zip():
+    tops = {"job-hunt", "max-resume", "docs", "site", ".github", ".gitattributes", ".gitignore", "AGENTS.md",
+            "CITATION.cff", "CLAUDE.md", "LICENSE", "llms.txt", "README.md", "skills.sh.json"}
+    share = s.ROOT / "share"
+    if share.resolve() != share:
+        raise s.Refused("the backup folder points somewhere else. Check the share folder and try again.")
+    backup = share / f"before-update-{s.now():%Y-%m-%d-%H%M%S-%f}"
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "JobHunt"
+        version = fetch(source, archive=True)
+        if not s.is_project(source):
+            raise s.Refused("the download is incomplete. Your files are unchanged. Try again later.")
+        changes = []
+        for src in source.rglob("*"):
+            rel = src.relative_to(source)
+            if rel.parts[0] not in tops or not src.is_file() or ".env" in (p.lower() for p in rel.parts):
+                continue
+            dst = s.ROOT / rel
+            if dst.resolve() != dst or dst.exists() and not dst.is_file():
+                raise s.Refused(f"cannot safely replace {rel}. Your files are unchanged. Check that path first.")
+            if not dst.exists() or not filecmp.cmp(src, dst, shallow=False):
+                changes.append(rel)
+        for rel in changes:
+            if (s.ROOT / rel).exists():
+                (backup / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(s.ROOT / rel, backup / rel)
+        if backup.exists():
+            print(f"Earlier files are in {backup}. To undo a replacement, copy its earlier file back.")
+        if changes:
+            s.write_json(s.ROOT / ".jobhunt-update-pending", True)
+        for rel in changes:
+            dst = s.ROOT / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=dst.parent, delete=False) as tmp:
+                staged = Path(tmp.name)
+            try:
+                shutil.copy2(source / rel, staged)
+                staged.replace(dst)
+            finally:
+                staged.unlink(missing_ok=True)
+        s.write_json(s.ROOT / ".jobhunt-version", version)
+        return bool(changes)
+
+
+def update():
+    stage = "Checking for an update"
+    pending = s.ROOT / ".jobhunt-update-pending"
+    try:
+        running = (run.ask("where") or {}).get("root") == str(s.ROOT)
+        if (s.ROOT / ".git").exists():
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=s.ROOT, capture_output=True, check=True).stdout
+            try:
+                dirty = git("status", "--porcelain", "--untracked-files=no").decode("utf-8", "replace").strip("\r\n")
+            except FileNotFoundError:
+                raise s.Refused("this copy needs Git to update. Install Git for Windows, then run setup.py update again. Your files are unchanged.") from None
+            if dirty:
+                raise s.Refused("these files have edits. Save your changes in git or set them aside, then try again. Nothing was updated.\n" + dirty)
+            before = git("rev-parse", "HEAD")
+            stage = "Git could not finish the update. Check git status and your connection"
+            git("pull", "--ff-only")
+            changed = before != git("rev-parse", "HEAD")
+        else:
+            stage = "The file update did not finish. Earlier copies of replaced files are under share"
+            changed = update_zip()
+        if not changed and not pending.exists():
+            return print("Already up to date.")
+        stage = "The files are updated. To finish setup and restart this copy if needed, run python job-hunt/scripts/setup.py update again"
+        s.write_json(pending, True)
+        subprocess.run([sys.executable, str(s.ROOT / "job-hunt/scripts/setup.py"), "install"], cwd=s.ROOT, check=True,
+                       env={**os.environ, "JOBHUNT_HOME": str(s.ROOT)})  # don't import people from a folder above during an update
+        if running and (run.ask("where") or {}).get("root") == str(s.ROOT):
+            stage = "The files are updated. Check the running program with python job-hunt/scripts/run.py status"
+            if run.ask("stop") is None:
+                raise s.Refused(stage)
+            for _ in range(30):
+                if not run.ask("where"):
+                    break
+                time.sleep(0.1)
+            if run.ask("where"):
+                raise s.Refused(stage)
+            result = run.background()
+            if not result.startswith("Dashboard:"):
+                raise s.Refused("The files are updated. " + result)
+            print(result)
+        pending.unlink()
+        print("Updated.")
+    except (OSError, http.client.HTTPException, ValueError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError) as e:
+        raise s.Refused(f"{stage}. Try again when ready. ({type(e).__name__})") from None
 
 
 # ---------- start at login ----------
@@ -388,12 +594,16 @@ if __name__ == "__main__":
     try:
         if a[:1] == ["install"] and len(a) <= 2:
             sys.exit(install(*a[1:]))
+        if a == ["start"]:
+            sys.exit(start())
         if not s.READY and a:
             raise s.Refused(s.PART)
         if not s.READY:
             sys.exit("[todo] The whole project\n         -> " + s.PART)
         if not a:
             show()
+        elif a == ["update"]:
+            update()
         elif a[0] == "new" and len(a) == 3:
             print(new(a[1], a[2]))
         elif a[0] == "person" and (len(a) == 2 or len(a) == 3 and a[2] in ("telegram", "email")):

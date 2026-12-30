@@ -279,7 +279,7 @@ def private_terms(person, text):
             if re.search(rf"(?<!\w){re.escape(x)}(?!\w)", text, re.I)]
 
 
-def lint(m, person):
+def lint(m, person, allow_gap=False):
     """Problems that block a draft."""
     body, subject, out = m.get("body") or "", m.get("subject") or "", []
     limit = {"connect": 40, "first": 120, "followup": 80, "reply": 220}[m["kind"]] if not m.get("application") else 200
@@ -291,7 +291,8 @@ def lint(m, person):
         out.append(f"{len(body.split())} words, limit is {limit} for a {m['kind']}")
     if len(body) > 3000:
         out.append("body is longer than 3000 characters")
-    if re.search(r"\[[^\]]*\]|\{\{|<name>|lorem ipsum", body + subject, re.I):
+    check = re.sub(r"\[[^\[\]\n]+\]", "", body) if allow_gap and m["kind"] == "reply" else body
+    if re.search(r"\[[^\]]*\]|\{\{|<name>|lorem ipsum", check + subject, re.I):
         out.append("contains a [placeholder]")
     out += [f'"{x}" must never be mentioned' for x in private_terms(person, f"{subject} {body}")]
     out += [f'stock phrase: "{b}"' for b in BANNED if b in (body + " " + subject).lower()]
@@ -325,6 +326,8 @@ def may_message(person, d, m, waiting=False):
         if why:
             raise Refused(why)
     if m["kind"] == "reply":
+        if c.get("stage") == "closed":
+            raise Refused("this conversation is closed. Tap /next for other drafts")
         if not c.get("replied_at"):
             raise Refused("a 'reply' needs the contact to have replied first")
         return
@@ -422,6 +425,8 @@ def approve(person, mid, shown, undo_seconds=60):
         if fp != shown:
             raise Refused("the text changed since this card was shown; open the new card with /next")
         problems = lint(m, person)
+        if m["kind"] == "reply" and "contains a [placeholder]" in problems:
+            raise Refused("tap Edit and fill in the part in brackets first")
         if problems:
             raise Refused("; ".join(problems))
         may_message(person, d, m)
@@ -498,6 +503,9 @@ def record_sent(person, seen):
                 lost.update(status="sent", sent_at=stamp(at), message_id=message_id, error=None)
             else:
                 kind = "reply" if c.get("replied_at") else "followup" if sent_to(d, cid) else "first"
+                if kind == "reply" and at >= parse(c["replied_at"]):
+                    c.pop("last_reply", None)
+                    c.pop("reply_on_card", None)
                 for m in mine:
                     if m["status"] in ("draft", "approved") and m["kind"] == kind:
                         m.update(status="skipped", error="you emailed them yourself")
@@ -557,20 +565,27 @@ def asks_done(person, ident):
 
 
 def set_stage(person, cid, stage):
+    with tx(person) as (d, log):
+        record_stage(d, log, cid, stage)
+
+
+def record_stage(d, log, cid, stage):
     if stage not in ("replied", "interview", "offer", "closed"):
         raise Refused("stage must be replied, interview, offer or closed")
-    with tx(person) as (d, log):
-        c = d["contacts"].get(cid)
-        if not c:
-            raise Refused("contact not found")
-        c["stage"] = stage
-        c.setdefault("stage_dates", {}).setdefault(stage, stamp())
-        if stage != "closed" and not c.get("replied_at"):
-            c["replied_at"] = stamp()
-        for m in d["messages"].values():       # stop anything written before this news
-            if m["contact"] == cid and m["status"] in ("draft", "approved", "manual", "waiting") and m["kind"] != "reply":
-                m["status"] = "skipped"
-        log("stage", contact=cid, stage=stage)
+    c = d["contacts"].get(cid)
+    if not c:
+        raise Refused("contact not found")
+    c["stage"] = stage
+    if stage != "replied":
+        c.pop("last_reply", None)
+        c.pop("reply_on_card", None)
+    c.setdefault("stage_dates", {}).setdefault(stage, stamp())
+    if stage != "closed" and not c.get("replied_at"):
+        c["replied_at"] = stamp()
+    for m in d["messages"].values():       # stop anything written before this news
+        if m["contact"] == cid and m["status"] in ("draft", "approved", "manual", "waiting") and (m["kind"] != "reply" or stage == "closed"):
+            m["status"] = "skipped"
+    log("stage", contact=cid, stage=stage)
 
 
 def never(person, mid):

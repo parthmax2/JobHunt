@@ -21,7 +21,7 @@ OTHER = re.compile(r"pronounc|pronunc|remark|comment|preferred|nick ?name|maiden
                    r"extension|(phone|device) type|home ?town|home (city|district)|birth|^\W*(are|do|does|did|can|could|would|will|have|has|is)\b", re.I)
 NAMELESS = re.compile(r"^(inputid|none|select|browse|type here|\d+|unlabelled field)?$")      # not a question, so not worth remembering
 LOGIN = ("accounts.google.com", "login.microsoftonline.com", "appleid.apple.com", "github.com")
-NO_GO = re.compile(r"^https?://([^/]*\.)?(linkedin\.com|lnkd\.in)(/|$)", re.I)
+NO_GO = re.compile(r"^https?://(?:[^/?#]*@)?(?:[^/?#:@]*\.)?(linkedin\.com|lnkd\.in)\.*(?=[:/?#]|$)", re.I)
 
 
 def ready():
@@ -79,9 +79,37 @@ def worth_saving(label, value):
     return len(norm(label)) >= 3 and not re.search(r"\d{6}", label) and value and len(value) <= 150 and not NAMELESS.match(norm(label)) and "\n" not in value and not PRIVATE.search(label) and not ONCE.search(label)
 
 
+def question(label):
+    # Keep qualifiers, including currency symbols and the punctuation in skill names.
+    q = " ".join(label.lower().strip(" ?*").split())
+    if not re.search(r"notice period|salary|ctc|visa|sponsor|relocat|years?|hear|find out about", q):
+        return q
+    q = re.sub(r"^(?:please (?:enter|provide|specify)|what(?: is| are|'s)|how long is)\s+(?:your |the )?|^your ", "", q)
+    q = re.sub(r"\s+", " ", re.sub(r"[()]", " ", q)).strip()
+    q = re.sub(r"\b(?:salary|ctc) expectations?\b|\bexpected (?:salary|ctc)\b", "expected pay", q)
+    q = re.sub(r"\bcurrent (?:salary|ctc)\b", "current pay", q)
+    q = re.sub(r"^notice period in (days?|weeks?|months?)$", r"notice period \1", q)
+    q = re.sub(r"^(expected|current) pay in (usd|inr|eur|gbp|cad|aud|lpa)\b", r"\1 pay \2", q)
+    q = re.sub(r"^(?:can you|are you (?:willing|open) to|would you be willing to) relocate\b|^are you open to relocating\b|^relocation willingness\b", "relocate", q)
+    q = re.sub(r"^(do|will) you (?:need|require) (?:visa )?sponsorship\b", r"\1 need sponsorship", q)
+    q = re.sub(r"^(?:how many |number of )?years? (?:of )?experience (?:do you have )?(?:in|with|using) ", "years with ", q)
+    q = re.sub(r"^how many years have you (?:used|worked with) ", "years with ", q)
+    q = re.sub(r"^how many years of (.+?) experience do you have$", r"years with \1", q)
+    q = re.sub(r"^years of (.+?) experience$", r"years with \1", q)
+    return re.sub(r"^how did you (?:hear about|find out about) (?:us|this (?:job|role|position|opening|opportunity))$", "how did you hear", q)
+
+
+def earlier(label, bank):
+    if PRIVATE.search(label) or ONCE.search(label):
+        return None
+    key = question(label)
+    hits = {r["answer"] for r in bank.values() if worth_saving(r["question"], r["answer"]) and question(r["question"]) == key}
+    return hits.pop() if len(hits) == 1 else None
+
+
 def remember(person, typed):
     """typed: {question: answer} the person entered by hand. Returns how many are new or changed."""
-    new = {norm(q): {"question": q, "answer": a, "at": s.stamp()} for q, a in typed.items() if worth_saving(q, a)}
+    new = {re.sub(r"[^\w+#$£€₹¥.%]+", " ", q.lower()).strip(" ."): {"question": q, "answer": a, "at": s.stamp()} for q, a in typed.items() if worth_saving(q, a)}
     with s.lock():
         rows = saved(person)
         new = {k: v for k, v in new.items() if rows.get(k, {}).get("answer") != v["answer"]}
@@ -197,8 +225,9 @@ def value_for(person, f, bank):
     label = f["label"]
     if PRIVATE.search(label) or ONCE.search(label):
         return None
-    if norm(label) in bank:
-        return bank[norm(label)]["answer"]
+    answer = earlier(label, bank)
+    if answer:
+        return answer
     if ASK.search(label) or OTHER.search(label) or f["type"] in ("radio", "press"):
         return None
     if f["type"] == "textarea" and not (len(label) <= 40 and re.search(r"linked ?in|git ?hub|portfolio|website", label, re.I)):
@@ -251,12 +280,16 @@ def choose(frame, box, f, want):
         frame.evaluate(HOLD, False)
 
 
-def step(page, person, resume=None, ours=None, cover=None):
+def frames(page):
+    return (fr for fr in page.frames if not NO_GO.search(fr.url))
+
+
+def step(page, person, resume=None, ours=None, cover=None, reused=None):
     """Fill each new empty field once. Returns (filled labels, labels left, {question: answer} typed by the person)."""
     ours = {} if ours is None else ours
     bank, filled, left, typed = saved(person), [], [], {}
-    for frame in page.frames:
-        if NO_GO.search(frame.url) or s.host(frame.url) in LOGIN:
+    for frame in frames(page):
+        if s.host(frame.url) in LOGIN or ROBOT.search(frame.url):
             continue
         done, todo, found = [], [], frame.evaluate(SCAN)
         key_of = lambda f: (frame.url.split("#")[0], "skills", "") if f.get("tags") else (frame.url.split("#")[0], f["id"], f["label"])     # added skills change the box's name
@@ -317,6 +350,8 @@ def step(page, person, resume=None, ours=None, cover=None):
                         put = want
             if put:
                 ours[key] = put
+                if reused is not None and not f.get("tags") and f["type"] != "file" and earlier(f["label"], bank):
+                    reused[key] = put
                 filled.append(f["label"])
                 done.append(f["id"])
             else:
@@ -359,8 +394,8 @@ KEEP_OPEN = 20 * 60                                         # seconds the window
 def fields(page, ours, resume, cover=None):
     """Everything on the form as it stands now: what each question says and what is in it."""
     out, count = [], {}
-    for frame in page.frames:
-        if NO_GO.search(frame.url) or s.host(frame.url) in LOGIN or ROBOT.search(frame.url):
+    for frame in frames(page):
+        if s.host(frame.url) in LOGIN or ROBOT.search(frame.url):
             continue
         for f in frame.evaluate(SCAN):
             if re.search(r"captcha", f["label"], re.I):
@@ -452,12 +487,12 @@ def peek(frame, f):
 
 def robot(page):
     """A visible 'I'm not a robot' box that isn't ticked. Only the person may do that."""
-    for fr in page.frames:
+    for fr in frames(page):
         if ROBOT.search(fr.url) and "invisible" not in fr.url:
             with contextlib.suppress(Exception):
                 box = fr.frame_element().is_visible() and fr.frame_element().bounding_box()
                 if box and box["width"] > 60 and box["height"] > 50 and box["y"] > -500:
-                    return not any(x.evaluate("() => [...document.querySelectorAll('[name*=captcha-response],[name=cf-turnstile-response]')].some(e => e.value)") for x in page.frames if not ROBOT.search(x.url))
+                    return not any(x.evaluate("() => [...document.querySelectorAll('[name*=captcha-response],[name=cf-turnstile-response]')].some(e => e.value)") for x in frames(page) if not ROBOT.search(x.url))
         elif not ROBOT.search(fr.url):                       # letters in a picture, to be typed
             with contextlib.suppress(Exception):
                 if any(re.search(r"captcha", f["label"], re.I) and f["type"] == "text" and not f["value"] for f in fr.evaluate(SCAN)):
@@ -465,9 +500,15 @@ def robot(page):
     return False
 
 
+def sign_in(page):
+    return any(s.host(fr.url) in LOGIN or fr.locator("input[type=password]:visible").count()
+               or fr.get_by_text(re.compile(r"^\s*(?:sign in|log in) to (?:apply|continue)\s*$", re.I)).first.is_visible()
+               for fr in frames(page) if not ROBOT.search(fr.url))
+
+
 def words(page):
     out = ""
-    for f in page.frames:
+    for f in frames(page):
         with contextlib.suppress(Exception):
             out += f.evaluate("document.body?.innerText || ''") + "\n"
     return out
@@ -475,7 +516,7 @@ def words(page):
 
 def open_form(ctx, page):
     """Go from the job page to its form. An Apply link is followed; an Apply button is pressed with sending blocked, because on some sites it applies at once."""
-    for frame in page.frames:
+    for frame in frames(page):
         for b in frame.locator("a,button,[role=button]").all()[:400]:
             if not b.is_visible() or not START.match(b.inner_text(timeout=1000) or ""):
                 continue
@@ -510,20 +551,23 @@ def press(page, frame, beat, note):
             page.wait_for_timeout(1500)
         if not sent and frame.locator("[data-jh-go]").count():
             return "invalid", "the button could not be pressed"
-    end, told = time.time() + WAIT_RESULT, False
+    end, told = time.time() + WAIT_RESULT, ""
     while time.time() < end:
         try:
             page = page.context.pages[-1]
             page.wait_for_timeout(1000)
             beat()
-            if robot(page) and not told:                    # some sites ask only now
-                told, end = True, time.time() + 300
-                note("the site is asking whether you are a robot. Do that in the open window on your computer")
+            action = "sign in" if sign_in(page) else "finish the 'I'm not a robot' check" if robot(page) else ""
+            if action and action != told:                   # some sites ask only now
+                told, end = action, time.time() + 300
+                note(f"{action} on {s.host(page.url)} in the open window on your computer")
             new, now = words(page), fields(page, {}, None)
             if (DONE.search(new) and not DONE.search(old)) or (not now and re.search(r"thank|success|confirm|submitted", page.url, re.I)):
                 return "applied", None
+            if action:
+                continue
             failed = bool(codes) and len(codes) == len(sent) and all(400 <= c < 500 for c in codes)      # the site turned it down
-            wrong = [w for f in page.frames if not ROBOT.search(f.url) for w in f.evaluate(WRONG) if w not in old]
+            wrong = [w for f in frames(page) if not ROBOT.search(f.url) for w in f.evaluate(WRONG) if w not in old]
             if now and wrong and (not sent or failed) and {x["key"] for x in now} & was:
                 return "invalid", "; ".join(wrong)[:400]
             if now and not {x["key"] for x in now} <= was and not wrong:
@@ -556,14 +600,14 @@ def apply_site(person, jid, launch=None, keep=KEEP_OPEN):
             page.screenshot(path=str(shot), full_page=True, timeout=15000)
 
     try:
-        url, resume = pick(person, jid)
+        url, resume = pick(person, jid, lookup=True)
         cover = cover_for(person, jid)
         with sync_playwright() as pw:
             ctx = launch(pw) if launch else pw.chromium.launch_persistent_context(str(s.PRIVATE / "browser" / person), headless=False, no_viewport=True)
             ctx.route(NO_GO, lambda r: r.abort())
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
             page.goto(url, wait_until="domcontentloaded")
-            ours, tried, until, number = {}, 0, time.time() + keep, 1
+            ours, reused, tried, until, number = {}, {}, 0, time.time() + keep, 1
             while time.time() < until:
                 if not ctx.pages:
                     raise s.Refused("the window was closed. Nothing was sent")
@@ -585,7 +629,7 @@ def apply_site(person, jid, launch=None, keep=KEEP_OPEN):
                     page = ctx.pages[-1]
                     try:
                         page.wait_for_timeout(PAUSE)
-                        filled = step(page, person, resume, ours, cover)[0]
+                        filled = step(page, person, resume, ours, cover, reused)[0]
                         done, bad = change(page, given, ours, resume, cover)
                         calm = 0 if filled or done else calm + 1
                     except Error:
@@ -595,27 +639,38 @@ def apply_site(person, jid, launch=None, keep=KEEP_OPEN):
                         break
                 try:
                     form, text = fields(page, ours, resume, cover), words(page)
-                    login = page.locator("input[type=password]:visible").count()
+                    for x in form:
+                        fr, f = x["box"]
+                        if x["key"] not in given and x["value"] and reused.get((fr.url.split("#")[0], f["id"], f["label"])) == x["value"]:
+                            x["earlier"] = True
+                    login = sign_in(page)
                     if BEFORE.search(text):
                         apply.update(person, jid, status="duplicate", error="the site says you already applied")
                         return "duplicate"
-                    frame, go = next(((fr, g) for fr in page.frames if not ROBOT.search(fr.url) for g in [fr.evaluate(GO)] if g["n"]), (None, {"n": 0}))
+                    frame, go = next(((fr, g) for fr in frames(page) if not ROBOT.search(fr.url) for g in [fr.evaluate(GO)] if g["n"]), (None, {"n": 0}))
                     real = any(x["type"] == "file" for x in form) or form and go["n"] == 1 or sum(bool(re.search(r"e-?mail|name|phone", x["label"], re.I)) for x in form) > 1
-                    if login or not real or not go["n"] and tried < 3:
-                        if not login and CLOSED.search(text):
+                    human = robot(page)
+                    if not login and not human and (not real or not go["n"] and tried < 3):
+                        if CLOSED.search(text):
                             raise s.Refused("the job looks closed")
-                        if not login and tried < 3:
+                        if tried < 3:
                             tried += 1
                             why = open_form(ctx, page)
                             if why:
                                 raise s.Refused(why)
                             until = max(until, time.time() + 5)
                             continue
-                        if now["status"] != "person":
-                            put(status="person", error="the site wants you to sign in or open the form. Do that in the open window on your computer and I'll carry on")
+                        note = f"open the application form on {s.host(page.url)} in the open window on your computer"
+                        if now.get("error") != note:
+                            put(status="person", error=note)
                         page.wait_for_timeout(3000)
                         continue
-                    human = robot(page)
+                    if login:
+                        note = f"sign in on {s.host(page.url)} in the open window on your computer"
+                        if now.get("error") != note:
+                            put(status="person", error=note)
+                        page.wait_for_timeout(2000)
+                        continue
                     if not human:
                         apply.update(person, jid, ("person",), status="filling", error=None)
                 except Error:
@@ -637,7 +692,7 @@ def apply_site(person, jid, launch=None, keep=KEEP_OPEN):
                     until = max(until, time.time() + 5)
                     for k in [k for k in ours if re.search(r"cover", k[2], re.I)]:
                         ours.pop(k)
-                    for f in page.frames:                    # let the filler look at that box again
+                    for f in frames(page):                   # let the filler look at that box again
                         f.evaluate("() => Object.values(window.__jhEls || {}).forEach(e => e.type === 'file' && !e.files.length && delete e.dataset.jh)")
                     continue
                 if missing:
@@ -645,15 +700,19 @@ def apply_site(person, jid, launch=None, keep=KEEP_OPEN):
                 for x in need:
                     if x["type"] == "combo" and not x["options"]:
                         x["options"] = peek(*x["box"])
-                fp = apply.fingerprint(f'{s.host(page.url)}|{number}|{go.get("text", "")}', form, resume, cover)
-                facts = dict(cover=str(cover) if cover and any(x["value"] == cover.name for x in form) else None, fields=[{k: v for k, v in x.items() if k != "box"} for x in form], fp=fp, given=given, page=number, site=s.host(page.url), kind=go.get("kind"), button=go.get("text"), shot=str(shot))
+                host = s.host(page.url)
+                site = (s.host(frame.url) if frame else "") or host
+                where = host if site == host else host + "|" + site
+                fp = apply.fingerprint(f'{where}|{number}|{go.get("text", "")}', form, resume, cover)
+                facts = dict(cover=str(cover) if cover and any(x["value"] == cover.name for x in form) else None, fields=[{k: v for k, v in x.items() if k != "box"} for x in form], fp=fp, given=given, page=number, site=site, kind=go.get("kind"), button=go.get("text"), shot=str(shot))
                 if need:
                     put(status="asking", ask=[x["key"] for x in need], error=error, **facts)
                     until = time.time() + keep
                     continue
                 if human:                                    # after the questions, so they are only called to the computer once
-                    if now["status"] != "person":
-                        put(status="person", error="do the \"I'm not a robot\" check (a tick box or letters to type) in the open window on your computer and I'll carry on")
+                    note = f"finish the 'I'm not a robot' check on {s.host(page.url)} in the open window on your computer"
+                    if now.get("error") != note:
+                        put(status="person", error=note)
                     page.wait_for_timeout(2000)
                     continue
                 if go["n"] != 1 or go["off"]:
@@ -688,6 +747,9 @@ def apply_site(person, jid, launch=None, keep=KEEP_OPEN):
             if apply.rows(person)[jid]["status"] == "filling":
                 raise s.Refused("I waited, but the form didn't get ready")
             return apply.rows(person)[jid]["status"]
+    except apply.AlreadyApplied as e:
+        put(status="duplicate", error=str(e))
+        return "duplicate"
     except Exception as e:
         why = str(e) if isinstance(e, s.Refused) else "the page didn't open, or another form window is still open"
         if not apply.update(person, jid, ("submitting",), status="unknown", error="something went wrong right after pressing the button"):
@@ -703,14 +765,34 @@ def fill(page, person, resume=None):
 
 def refuse_linkedin(url):
     """LinkedIn does not allow automation, so this automated browser stays off it."""
-    if s.host(url) in ("linkedin.com", "lnkd.in"):
+    if NO_GO.search(url):
         sys.exit("REFUSED: LinkedIn is never opened in the automated browser. Apply there by hand.")
 
 
-def pick(person, what, resume=None):
+def pick(person, what, resume=None, lookup=False):
     """(link, resume path) for a saved job or a plain link."""
-    job = s.load(person)["jobs"].get(what)
-    url = job["url"] if job else what
+    import apply, worker
+    jobs = s.load(person)["jobs"]
+    jid = what if what in jobs else next((i for i, j in jobs.items() if what in (j.get("url"), j.get("apply_url"))), None)
+    job = jobs.get(jid)
+    if lookup and job and worker.LISTING.search(s.host(job["url"])):
+        with s.tx(person) as (d, log):
+            job = d["jobs"][jid]
+            search = not job.get("apply_url") and not job.get("apply_url_tried")
+            if search:
+                job["apply_url_tried"] = True
+                company = d["companies"][job["company"]]
+        if search:
+            found = worker.company_form(company, job)
+            if found:
+                with s.tx(person) as (d, log):
+                    current = d["jobs"][jid]
+                    if all(current.get(k) == job.get(k) for k in ("company", "title", "url", "location")):
+                        current["apply_url"] = found
+        d = s.load(person)
+        apply.check(person, d, jid)
+        job = d["jobs"][jid]
+    url = (job.get("apply_url") or job["url"]) if job else what
     if not url.startswith("https://"):
         sys.exit("This job has no form link. The job link must start with https://")
     refuse_linkedin(url)
@@ -732,7 +814,7 @@ def tell(person, **kw):
 
 def main(person, what, resume=None):
     s.check_person(person)
-    url, resume = pick(person, what, resume)
+    url, resume = pick(person, what, resume, lookup=True)
     cover = cover_for(person, what)
     if not ready():
         sys.exit("The form filler is not installed yet. Run: python job-hunt/scripts/setup.py install")
@@ -751,9 +833,16 @@ def main(person, what, resume=None):
         while ctx.pages:                                    # until the person closes the browser
             for page in list(ctx.pages):
                 try:
+                    if NO_GO.search(page.url):
+                        continue
                     if time.time() - seen.setdefault((page, page.url.split("#")[0]), time.time()) < 2.5 or page.evaluate("document.readyState") != "complete":
                         continue                            # let the site finish drawing its form first
                     filled, left, typed = step(page, person, resume, ours, cover)
+                    if sign_in(page):
+                        left.append(f"sign in on {s.host(page.url)} in the open window")
+                    elif robot(page):
+                        left = [q for q in left if not re.search("captcha", q, re.I)]
+                        left.append(f"finish the 'I'm not a robot' check on {s.host(page.url)} in the open window")
                     total = len(ours)
                     if typed and typed != last:
                         last = dict(typed)
@@ -802,7 +891,7 @@ def start(person, what, resume=None):
             sys.exit(f"The form didn't stay open: {now.get('text') or 'the browser closed'}")
         if now.get("status") == "open":
             return f"Filled {now['filled']}. Resume attached: {now['resume'] or 'none'}. Left for the person: {'; '.join(now['todo']) or 'nothing'}."
-    return "The page is open but has no form yet. The person presses Apply (or signs in) and it fills the next page."
+    return "I'm still looking for the form. In the browser window on your computer, press Apply or sign in if asked."
 
 
 if __name__ == "__main__":
@@ -822,6 +911,9 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     try:
         main(*sys.argv[1:])
+    except s.Refused as e:
+        tell(sys.argv[1], job=sys.argv[2], status="failed", text=str(e))
+        sys.exit(f"REFUSED: {e}")
     except SystemExit as e:
         if e.code and sys.argv[1] in s.people():
             tell(sys.argv[1], job=sys.argv[2], status="failed", text=str(e.code))
