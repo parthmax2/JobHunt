@@ -236,6 +236,92 @@ class Flow(unittest.TestCase):
         self.tap("✅ I heard back"); self.tap("Interview")
         self.assertEqual(s.load("one")["jobs"][jid]["status"], "interview")
 
+    def prep_fixture(self):
+        jid = jh.add("one", bundle())["jobs"][0]
+        p = s.profile("one")
+        facts = ["Tested search with support.", "Built a search tool for support.", "Wrote help for the support tool."]
+        p["projects"][0]["highlights"] = [{"text": f, "status": "verified"} for f in facts] + [{"text": "Hidden claim", "status": "pending"}]
+        p["jobSearch"] = {"minimumSalary": "private floor", "said": [{"q": "What did you fix?", "a": "Search speed."}]}
+        s.write_json(s.DATA / "one" / "profile.json", p)
+        with s.tx("one") as (d, log): d["jobs"][jid]["status"] = "applied"
+        brief = {"brief": [{"line": "Builds search tools.", "source": "https://acme.example/about"} for _ in range(3)]}
+        pack = {"questions": [{"question": f"How did you handle {topic}?", "hint": "Describe the search tool.", "story": "b"}
+                              for topic in ("design", "testing", "feedback", "scope", "bugs", "support", "tradeoffs", "rollout")],
+                "stories": [{"project": "proj", "evidence": fact, "situation": "Support needed search.", "action": fact, "result": "A search tool."} for fact in facts],
+                "gaps": ["I would need to learn this.", "I haven't done that yet."],
+                "ask": ["How does the team work?", "What would I own?", "Who uses this?", "How do you test changes?"]}
+        pack["stories"][1]["situation"] = "Support needed a tool."
+        return jid, brief, pack
+
+    def test_interview_pack_and_practice(self):
+        jid, brief, pack = self.prep_fixture()
+        mail = dict(kind="interview", job=jid, subject="Mail subject only", text="Confidential mail body", **{"from": "hr@acme.example"})
+        with mock.patch.object(mailer, "check_important", return_value=[mail, dict(mail, job=None)]):
+            bot.incoming("one", 1)
+        self.assertEqual(s.load("one")["jobs"][jid]["prep"], "waiting")
+        self.tap("🎓 Prepare me"); self.tap("AI Engineer"); self.write("/prep"); self.tap("AI Engineer")
+        with mock.patch.object(bot, "start") as start:
+            start.return_value.poll.return_value = None
+            bot.prep_work("one", 1); bot.prep_work("one", 1)
+            start.assert_called_once_with("interview.py", "one", jid)
+        bot.WORK.clear()                                     # bot restarts while work is finishing
+        with mock.patch.object(worker, "ask", side_effect=[brief, pack]) as ask:
+            bot.interview.run("one", jid); bot.interview.run("one", jid)
+            self.assertEqual([c.kwargs["web"] for c in ask.call_args_list], [True, False])
+            prompts = str(ask.call_args_list)
+            for secret in (mail["subject"], mail["text"], mail["from"], "private floor", "Hidden claim", "one@me.example"):
+                self.assertNotIn(secret, prompts)
+            self.assertNotIn("Search speed", ask.call_args_list[0].args[0]); self.assertIn("Search speed", ask.call_args_list[1].args[0])
+            before = len(SAID); bot.prep_work("one", 1); self.assertEqual(len(SAID) - before, 3)
+            self.tap("📄 Send as file"); self.assertIn("What I did:", Path(FILES[-1]).read_text(encoding="utf-8"))
+            self.tap("🔁 Practise"); self.write("/help"); self.assertEqual(bot.state()["practice_one"]["n"], 0)
+            skip = self.buttons()["Skip"]; self.press(skip); self.press(skip)
+            self.assertEqual(bot.state()["practice_one"]["n"], 1)
+            self.tap("Skip")
+            for _ in range(6): self.write("I built the search tool.")
+            self.assertIn("6 of 8", SAID[-1]["text"]); self.assertIn("Situation: Support needed a tool.", SAID[-2]["text"])
+            self.tap("🔁 Practise"); self.press(skip); self.assertEqual(bot.state()["practice_one"]["n"], 0)
+            self.write("/cancel"); self.assertFalse(bot.state()["practice_one"])
+            bot.state(qa_one={"post": "x"}); self.tap("🔁 Practise"); self.assertIn("/cancel", SAID[-1]["text"])
+            self.write("/cancel"); self.write("/prep"); self.tap("AI Engineer"); bot.prep_work("one", 1)
+            self.assertEqual(ask.call_count, 2)
+
+    def test_interview_refuses_numbers_and_retries(self):
+        jid, brief, pack = self.prep_fixture()
+        bad = dict(pack, gaps=["I shipped 739 features.", "unknown"])
+        with mock.patch.object(worker, "ask", side_effect=[brief, bad, bad]) as ask:
+            with self.assertRaisesRegex(s.Refused, "Try again"): bot.interview.run("one", jid)
+            self.assertEqual(ask.call_count, 3)
+        self.assertFalse(bot.interview.path("one", jid).exists())
+        self.press("i:" + next(iter(s.load("one")["contacts"])))
+        with mock.patch.object(bot, "start", side_effect=OSError):
+            bot.prep_work("one", 1); self.tap("Try again")
+            self.assertEqual(s.load("one")["jobs"][jid]["prep"], "waiting")
+        with mock.patch.object(worker, "ask", side_effect=[brief, bad, pack]):
+            bot.interview.run("one", jid)
+        bot.prep_work("one", 1); self.assertIn("🔁 Practise", self.buttons())
+
+    def test_interview_workers_share_one_pack(self):
+        jid, brief, pack = self.prep_fixture()
+        busy, finish = threading.Event(), threading.Event()
+        def ask(prompt, images, schema, web):
+            if web:
+                busy.set()
+                if not finish.wait(5): raise AssertionError("worker did not finish")
+                return brief
+            return pack
+        with mock.patch.object(worker, "ask", side_effect=ask) as calls:
+            first = threading.Thread(target=bot.interview.run, args=("one", jid))
+            first.start()
+            try:
+                self.assertTrue(busy.wait(5))
+                bot.interview.run("one", jid)
+                self.assertEqual(calls.call_count, 1)
+            finally:
+                finish.set(); first.join(5)
+            self.assertTrue(bot.interview.path("one", jid).is_file())
+            self.assertEqual(calls.call_count, 2)
+
     def test_new_mail_replaces_an_older_reply_card(self):
         mid, cid = self.start(); self.tap("✅ Approve"); bot.outgoing("one", 1)
         box = mock.Mock(); box.response.return_value = ("OK", [b"8"])
@@ -712,8 +798,135 @@ class Flow(unittest.TestCase):
         with mock.patch.object(boards, "fetch", lambda b: (b, board)), mock.patch.object(boards, "himalayas", lambda q, c: feed if c else "HTTPError"), \
              mock.patch.object(boards, "companies", lambda: [{"ats": "lever", "board": "co"}]):
             new, counts, bad = boards.scan()
-            self.assertEqual([j["url"] for j in new["one"]], ["https://h/a", "https://x/1"]); self.assertEqual((counts["one"]["another city"], counts["one"]["too senior"], counts["one"]["outside India"], counts["one"]["blocked company"], counts["one"]["too old"]), (1, 1, 1, 1, 2))
+            self.assertEqual([j["url"] for j in new["one"]], ["https://h/a"]); self.assertEqual((counts["one"]["another city"], counts["one"]["too senior"], counts["one"]["outside India"], counts["one"]["blocked company"], counts["one"]["too old"]), (1, 1, 1, 1, 3))
             self.assertIn("https://x/5", [j["url"] for j in new["two"]]); self.assertTrue(bad); self.assertEqual(boards.scan()[0]["one"], [])        # each job once
+
+    def test_public_boards_page_and_check_names(self):
+        import boards
+        b = {"ats": "smartrecruiters", "board": "LinkedIn3"}
+        job = {"id": "123", "name": "AI Engineer", "releasedDate": s.stamp(), "location": {"city": "Pune", "country": "in"}}
+        with mock.patch.object(boards, "request", return_value={"totalFound": 700, "content": [job]}) as read:
+            _, jobs = boards.fetch(b)
+            self.assertEqual([c.args[0] for c in read.call_args_list], [f"https://api.smartrecruiters.com/v1/companies/LinkedIn3/postings?country=in&limit=100&offset={n}" for n in range(0, 600, 100)])
+            self.assertEqual(jobs[0], ("123", "AI Engineer", "Pune, India", job["releasedDate"], "https://jobs.smartrecruiters.com/LinkedIn3/123", ""))
+        for ats, board in (("smartrecruiters", "../co"), ("workable", "co?x"), ("workday", "evil.example/wd5/Site"), ("workday", "tenant/wd5/../Site")):
+            with self.assertRaises(ValueError): boards.endpoint(ats, board)
+        from io import BytesIO
+        url = boards.endpoint("workday", "workday/wd5/Workday") + "/jobs"
+        with mock.patch.object(urllib.request, "build_opener") as opener:
+            read = opener.return_value.open
+            read.return_value = BytesIO(boards.gzip.compress(b'{"total": 0}'))
+            self.assertEqual(boards.request(url, {"searchText": "AI India"}), {"total": 0})
+            req = read.call_args.args[0]
+            self.assertEqual((req.full_url, req.get_method(), json.loads(req.data)), (url, "POST", {"searchText": "AI India"}))
+            self.assertIsNone(boards.BoardRedirect().redirect_request(req, None, 302, "", {}, "https://example.com/away"))
+
+    def test_paced_boards_stop_and_rest(self):
+        import boards
+        wd = {"ats": "workday", "board": "salesforce/wd12/External_Career_Site"}
+        wk = {"ats": "workable", "board": "zyte"}
+        limited = urllib.error.HTTPError("url", 429, "busy", {}, None)
+        wdjobs = {"jobPostings": [{"title": "AI Engineer", "locationsText": "India, Pune", "externalPath": "/job/Pune/X_JR1", "postedOn": "Posted Yesterday"}]}
+        wkjobs = {"jobs": [{"shortcode": "ab", "title": "AI Engineer", "telecommuting": True, "city": "Pune", "country": "India", "published_on": "2026-05-29", "url": "https://apply.workable.com/zyte/j/ab", "description": "<p>2-4 years</p>"}]}
+        roles = ["AI Engineer", "ML Engineer", "Data Engineer"]
+        with mock.patch.object(boards, "request", side_effect=[wdjobs, wdjobs, limited, wkjobs, limited]) as read, \
+             mock.patch.object(boards.time, "sleep") as sleep, mock.patch.object(boards.time, "monotonic", return_value=1):
+            lane = boards.Paced("workday"); result = lane.find([wd], roles)
+            url = "https://salesforce.wd12.myworkdayjobs.com/wday/cxs/salesforce/External_Career_Site"
+            self.assertEqual(read.call_args_list, [mock.call(url + "/jobs", {"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": r + " India"}) for r in roles[:2]])
+            self.assertEqual(result[0][1][0][3:5], (str(s.now().date() - timedelta(days=1)), "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site/job/Pune/X_JR1"))
+            with self.assertRaises(urllib.error.HTTPError): lane.get(url + "/job/Pune/X_JR1")
+            self.assertTrue(lane.stopped); self.assertEqual(boards.Paced("workday").find([wd], roles), [])
+            found = boards.Paced("workable").find([wk] * 3, roles)
+            self.assertEqual(read.call_args.args[0], "https://apply.workable.com/api/v1/widget/accounts/zyte?details=true")
+            self.assertEqual(found[0][1][0][2], "Remote, Pune, India"); self.assertIn("2-4 years", found[0][1][0][-1])
+            self.assertEqual(found[1:], [(wk, "HTTPError")]); self.assertEqual(sleep.call_args_list, [mock.call(3), mock.call(3), mock.call(1)])
+
+    def test_workday_limit_keeps_jobs_from_both_boards(self):
+        import boards
+        sources = [{"ats": "workday", "board": f"{co}/wd5/Site", "name": co} for co in ("one", "two", "three")] + [{"ats": "workable", "board": "zyte"}]
+        urls = []
+        def read(url, body=None):
+            if "workable.com" in url:
+                return {"jobs": [{"shortcode": "x", "title": "AI Engineer", "city": "Pune", "published_on": str(s.now().date()), "url": "https://apply.workable.com/zyte/j/x"}]}
+            urls.append(url)
+            if "two.wd5" in url:
+                raise urllib.error.HTTPError(url, 429, "busy", {}, None)
+            return {"jobPostings": [{"externalPath": "/job/Pune/X_JR1", "locationsText": "India", "postedOn": "Posted 30+ Days Ago", "title": "AI Engineer"}]}
+        with mock.patch.object(boards, "companies", return_value=sources), mock.patch.object(boards, "request", side_effect=read), \
+             mock.patch.object(boards, "himalayas", return_value=[]), mock.patch.object(boards.time, "sleep"):
+            jobs, counts, bad = boards.scan(["one"])
+            boards.scan(["one"])
+        self.assertEqual([j["company"] for j in jobs["one"]], ["zyte", "one"]); self.assertIn("HTTPError", bad[0])
+        self.assertEqual(len(urls), 2); self.assertIn("Posted 30+ days ago", bot.lists.facts(jobs["one"][1]["text"], 2))
+
+    def test_workday_details_and_mindtickle_duplicate(self):
+        import boards
+        sources = [{"ats": "workday", "board": "workday/wd5/Workday"}, {"ats": "lever", "board": "mindtickle"}, {"ats": "smartrecruiters", "board": "Mindtickle"}]
+        def read(url, body=None):
+            if body:
+                return {"jobPostings": [{"externalPath": "/job/Pune/X_JR1", "locationsText": "India", "postedOn": "Posted Today", "title": "ML Engineer"}]}
+            self.assertEqual(url, "https://workday.wd5.myworkdayjobs.com/wday/cxs/workday/Workday/job/Pune/X_JR1")
+            return {"jobPostingInfo": {"jobDescription": "<p>3+ years</p>"}}
+        def duplicate(b):
+            return b, [("123", "AI Engineer", "India", str(s.now().date() - timedelta(days=60)), "https://example.com/job", "")]
+        with mock.patch.object(boards, "companies", return_value=sources), mock.patch.object(boards, "fetch", side_effect=duplicate), \
+             mock.patch.object(boards, "request", side_effect=read) as req, mock.patch.object(boards, "himalayas", return_value=[]), mock.patch.object(boards.time, "sleep"):
+            jobs, counts, bad = boards.scan(["one", "two"])
+        self.assertEqual(req.call_count, 2); self.assertEqual(bad, [])
+        for p in jobs:
+            self.assertEqual(counts[p]["already shown"], 1); self.assertEqual(len(jobs[p]), 2)
+            self.assertIn("Asks for: 3+ years", bot.lists.facts(jobs[p][1]["text"], 1))
+
+    def test_scan_ranks_and_only_reads_selected_details(self):
+        import boards
+        sources = [{"ats": "smartrecruiters", "board": "Co"}, {"ats": "lever", "board": "Other"}]
+        def fetch(b):
+            titles = ["AI Engineer A", "AI Engineer B", "AI Engineer C"] if b == sources[0] else ["Engineer (AI)", "ML Engineer"]
+            ages = [0, 1, 2] if b == sources[0] else [0, 7]
+            return b, [(str(i), title, "Pune", str(s.now().date() - timedelta(days=ages[i])), "https://co/" + title, "") for i, title in enumerate(titles)]
+        with mock.patch.object(boards, "companies", return_value=sources), mock.patch.object(boards, "fetch", side_effect=fetch), \
+             mock.patch.object(boards, "himalayas", return_value=[]), mock.patch.object(boards, "request", side_effect=[
+                 {"jobAd": {"sections": {"qualifications": {"text": "<b>minimum 5 years</b>"}}}}, OSError()]) as read:
+            new, counts, bad = boards.scan(["one"])
+        self.assertEqual([j["title"] for j in new["one"]], ["AI Engineer B", "ML Engineer", "Engineer (AI)", "AI Engineer A"])
+        self.assertEqual(counts["one"]["kept for tomorrow"], 1); self.assertTrue(bad)
+        self.assertEqual([c.args[0].split("/")[-1] for c in read.call_args_list], ["0", "1"])
+
+    def test_only_reads_details_for_remaining_daily_places(self):
+        import boards
+        s.inbox_add("one", "old", [], status="found", title="Earlier job", company="Other", url="https://example.com/old")
+        sources = [{"ats": "smartrecruiters", "board": f"Co{i}"} for i in range(4)]
+        def fetch(b):
+            return b, [("1", "AI Engineer", "Pune", s.stamp(), "https://jobs.smartrecruiters.com/" + b["board"] + "/1", "")]
+        with mock.patch.object(boards, "companies", return_value=sources), mock.patch.object(boards, "fetch", side_effect=fetch), \
+             mock.patch.object(boards, "request", return_value={"jobAd": {"sections": {}}}) as read, mock.patch.object(boards, "himalayas", return_value=[]), mock.patch.object(boards, "DAILY", 2):
+            jobs, counts, bad = boards.scan(["one"])
+        self.assertEqual((read.call_count, len(jobs["one"]), counts["one"]["kept for tomorrow"], bad), (1, 1, 3, []))
+
+    def test_big_experience_gaps_found_late_give_up_their_place(self):
+        import boards
+        at = s.stamp(s.now()); p = s.profile("one"); p["jobSearch"] = {"targetRoles": ["AI Engineer"], "locations": ["Pune"]}; s.write_json(s.DATA / "one" / "profile.json", p)
+        sr = {"ats": "smartrecruiters", "board": "Big", "name": "Big"}; co = {"ats": "lever", "board": "co"}
+        rows = {"Big": [("7", "AI Engineer", "Pune, India", at, "https://x/7", "")], "co": [("8", "Voice Developer", "Pune, India", at, "https://x/8", "")]}
+        with mock.patch.object(boards, "companies", lambda: [sr, co]), mock.patch.object(boards, "fetch", lambda b: (b, rows[b["board"]])), mock.patch.object(boards, "himalayas", lambda *q: []), \
+             mock.patch.object(boards, "request", lambda *a: {"jobAd": {"sections": {"qualifications": {"text": "Minimum 6 years of experience"}}}}):
+            with mock.patch.object(boards, "DAILY", 1):
+                new, counts, _ = boards.scan(["one"]); self.assertEqual([j["url"] for j in new["one"]], ["https://x/8"]); self.assertEqual(counts["one"]["asks much more experience"], 1)
+            self.assertEqual([j["url"] for j in boards.scan(["one"])[0]["one"]], ["https://x/7"])          # still shown when there is room
+
+    def test_slow_mail_check_does_not_hold_up_the_chat(self):
+        go, began = threading.Event(), threading.Event()
+        def slow(person): began.set(); go.wait(10); return []
+        mid, _ = self.start(); self.press(self.buttons()["✅ Approve & send"])
+        with mock.patch.object(mailer, "check_accepts", slow):
+            bot.state(paused_one=True); bot.tick("one", 1, beside=True); self.assertTrue(began.wait(5)); bot.state(paused_one=False)
+            SAID.clear(); self.write("/jobs"); self.assertTrue(SAID)                              # answered while the mailbox is still being read
+            bot.tick("one", 1, beside=True); self.assertEqual(OUT, [])                            # nothing is sent during the check
+            go.set(); bot.READING["one"].join(5)
+        bot.tick("one", 1, beside=True); self.assertEqual(len(OUT), 1); bot.READING.clear()
+        bot.state(inbox_one=0, maildown_one={"day": None, "count": 2}); bot.mail_check("one", 1); bot.READING["one"].join(5)
+        self.assertEqual(bot.state()["maildown_one"]["count"], 0); bot.READING.clear()            # two old failures are forgotten
 
     def test_own_companies_add_to_the_shared_list(self):
         import boards
@@ -828,10 +1041,24 @@ class Flow(unittest.TestCase):
             bot.posts("one", 1); bot.posts("one", 1); self.assertEqual(len(SAID), 1); self.assertIn("8 new jobs", SAID[0]["text"]); self.assertIn("and 5 more", SAID[0]["text"])
             go = lambda d: bot.handle({"callback_query": {"id": "1", "data": d, "message": {"message_id": 5, "chat": {"id": 1, "type": "private"}}}})
             go(self.buttons()["📋 Look through them"]); self.assertIn("🆕 New: 8", SAID[-1]["text"]); self.assertNotIn("AI Engineer 7<", SAID[-1]["text"]); n = len(SAID)      # out of reach goes last
-            go("jl:p:1"); self.assertIn("asks 9+ years (you: 0)", self.edits[-1]["text"]); go("jl:p:0")
+            go("jl:p:1"); self.assertIn("Asks for: 9+ years · ⚠️ asks more (you: 0)", self.edits[-1]["text"]); go("jl:p:0")
             go(f"jl:s:{ids[0]}"); go(f"jl:s:{ids[1]}"); go(f"jl:s:{ids[1]}"); go(f"jl:s:{ids[2]}"); self.assertEqual(len(SAID), n); self.assertIn("2 ticked", self.edits[-1]["text"])
             self.assertTrue(all(len(k["callback_data"].encode()) <= 64 for k in self.ticks())); go(next(k["callback_data"] for k in self.ticks() if k["text"] == "📄 Prepare (2)"))
         self.assertEqual(len(SAID), n + 1); self.assertEqual([s.inbox("one")[i]["status"] for i in ids[:3]], ["new", "found", "new"]); self.assertIn("🆕 New: 6", self.edits[-1]["text"])
+
+    def test_job_card_experience_and_post_date(self):
+        from lists import facts, years_asked
+        for words, n in (("2-4 years", 2), ("minimum 3 years", 3), ("at least 5 yrs", 5), ("3+ years", 3), ("10 years of our history and experience", 0)):
+            self.assertEqual(years_asked(words), n)
+        at = str(s.now().date() - timedelta(days=3))
+        text = f"Posted: {at}\n3+ years"
+        self.assertIn("Asks for: 3+ years · ✅ fits (you: 3) · Posted 3 days ago", facts(text, 3))
+        item = {"title": "AI Engineer", "company": "Co", "text": text}
+        s.inbox_add("one", text, [], status="found", title=item["title"], company="Co")
+        bot.show_found("one", 1, [("post", item)]); self.write("/jobs")
+        for message in SAID[-2:]:
+            self.assertIn("⚠️ asks more", message["text"]); self.assertIn("Posted 3 days ago", message["text"])
+        self.assertEqual(facts("Posted: " + s.stamp(), 3), "Experience: not stated · Posted today")
 
     def test_held_back_job_shows_what_can_be_done(self):
         gaps = ["Mandatory three years of experience.", "Kubernetes is not documented.", "Salary range is undisclosed.", "Weekend availability is unknown."]

@@ -98,6 +98,12 @@ Also in the hourly check. India roles of any kind, as counted on 30 Dec 2026.
 
 Checked every hour too, with no India roles that day: Cohere, Perplexity, Scale AI, LangChain, LiveKit, Vapi, AssemblyAI, Sierra, Decagon, Composio, Cloudflare, Vercel, Supabase.
 
+The bot also checks these public boards:
+
+- SmartRecruiters: Freshworks, Bosch, Swiggy, Experian, Western Digital, Nagarro, LinkedIn, Wise, NielsenIQ, Intuitive, Grab, Mindtickle, Endava and Sutherland.
+- Workable: Hugging Face, Tiger Analytics, Zyte and Leena AI.
+- Workday (every six hours): Salesforce and Workday.
+
 ## Well-known companies with their own career sites
 The bot can't read these. Look here during the daily job hunt, a few at a time, when the person wants a large company.
 
@@ -110,7 +116,6 @@ The bot can't read these. Look here during the daily job hunt, a few at a time, 
 | Amazon | https://www.amazon.jobs/ |
 | NVIDIA | https://www.nvidia.com/en-in/about-nvidia/careers/ |
 | Adobe | https://careers.adobe.com/us/en |
-| Salesforce | https://www.salesforce.com/company/careers/jobs/?country=India |
 | IBM | https://www.ibm.com/careers/search |
 | Oracle | https://www.oracle.com/in/careers/ |
 | SAP | https://jobs.sap.com/en/ |
@@ -121,10 +126,8 @@ The bot can't read these. Look here during the daily job hunt, a few at a time, 
 | Samsung Research | https://research.samsung.com/careers |
 | Qualcomm | https://careers.qualcomm.com/careers |
 | Flipkart | https://www.flipkartcareers.com/ |
-| Swiggy | https://careers.swiggy.in/ |
 | Zomato (Eternal) | https://www.eternal.com/careers/ |
 | PhonePe | https://www.phonepe.com/careers/ |
-| Freshworks | https://careers.smartrecruiters.com/Freshworks |
 | Zoho | https://www.zoho.com/careers/ |
 | Postman | https://www.postman.com/company/careers/ |
 | BrowserStack | https://www.browserstack.com/careers |
@@ -133,7 +136,6 @@ The bot can't read these. Look here during the daily job hunt, a few at a time, 
 | Gupshup | https://www.gupshup.ai/careers |
 | Haptik | https://www.haptik.ai/careers |
 | Uniphore | https://www.uniphore.com/careers/ |
-| Hugging Face | https://apply.workable.com/huggingface/ |
 | TCS | https://www.tcs.com/careers |
 | Infosys | https://www.infosys.com/careers/ |
 | Accenture | https://www.accenture.com/in-en/careers |

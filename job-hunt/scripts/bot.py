@@ -1,7 +1,7 @@
 """Telegram approval bot. Run: python bot.py   (stop with Ctrl+C)"""
 import html, json, re, secrets, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 from pathlib import Path
-import apply, form_fill, jh, linkedin_open, lists, mailer, replies, run, store as s, talk
+import apply, form_fill, interview, jh, linkedin_open, lists, mailer, replies, run, store as s, talk
 
 ASKING = re.compile(r"\b(updates?|status|progress|(is|are) (it|they|that|this|my \w+) (done|ready)|(done|ready) ?(yet|\?)|how long|how much time|where is|what happened|kya hua|ho gaya|hua kya|kitna time)(\b|$|(?<=\?))", re.I)
 SMALL_TALK = re.compile(r"^\W*(ok(ay)?|thanks?( you)?|thx|hi+|hello|hey|yes|no|cool|great|nice|fine|theek( hai)?|thik( hai)?|achha?|haan?|nahi)\W*$", re.I)
@@ -11,7 +11,7 @@ NO_NOTE = "(No note: just click Connect)"
 STATE = s.PRIVATE / "bot_state.json"
 HELP = ("Send me a screenshot or the text of a job post and I'll prepare the application.\n\nOr just type, for example:\n• what did I miss?\n• prepare Bolna\n• skip Vertex\n• I applied to Rezifi\n• my notice period is 15 days\n\n"
         "/jobs  look through jobs and tick them\n/pending  everything waiting or missed\n/gaps  what to learn to get more matches\n/mail  mail that needed you\n/today  plan for today\n/next  show what is waiting for you\n/due  follow-ups\n/stats  your numbers\n"
-        "/pause  stop sending  /resume  start again\n/cancel  stop editing")
+        "/prep  prepare for an interview or practise again\n/pause  stop sending  /resume  start again\n/cancel  stop editing")
 
 
 def api(method, **params):
@@ -56,8 +56,9 @@ def send_file(chat, path, caption=""):
     if not path.is_file():
         return say(chat, f"⚠️ {caption or path.name}: the file is missing on the computer.")
     head = "".join(f'--{mark}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in (("chat_id", chat), ("caption", caption)))
+    mime = {".png": "image/png", ".txt": "text/plain; charset=utf-8"}.get(path.suffix, "application/pdf")
     body = (head + f'--{mark}\r\nContent-Disposition: form-data; name="document"; filename="{path.name}"\r\n'
-            f'Content-Type: {"image/png" if path.suffix == ".png" else "application/pdf"}\r\n\r\n').encode() + path.read_bytes() + f"\r\n--{mark}--\r\n".encode()
+            f'Content-Type: {mime}\r\n\r\n').encode() + path.read_bytes() + f"\r\n--{mark}--\r\n".encode()
     req = urllib.request.Request(f'https://api.telegram.org/bot{s.config()["telegram_token"]}/sendDocument', body,
                                  {"Content-Type": f"multipart/form-data; boundary={mark}"})
     urllib.request.urlopen(req, timeout=60).read()
@@ -98,12 +99,16 @@ def person_for(chat):
     return None
 
 
+STATE_LOCK = threading.Lock()                       # the mail check runs beside the chat
+
+
 def state(**changes):
-    st = s.read_json(STATE, {})
-    if changes:
-        st.update(changes)
-        s.write_json(STATE, st)
-    return st
+    with STATE_LOCK:
+        st = s.read_json(STATE, {})
+        if changes:
+            st.update(changes)
+            s.write_json(STATE, st)
+        return st
 
 
 # ---------- cards ----------
@@ -152,8 +157,10 @@ def send_job(person, chat, jid):
     j = d["jobs"][jid]
     co = d["companies"][j["company"]]
     gaps = [g for g in j.get("gaps", []) if g]
+    post = next((r["text"] for r in s.inbox(person).values() if r.get("job") == jid and r.get("text")), j["summary"])
+    facts = lists.facts("\n".join([post or ""] + gaps), lists.mine(person))
     show(chat, f'<b>💼 {x(j["title"])}</b>\n{x(", ".join(v for v in (co["name"], j.get("location")) if v))}\n{FIT[co["verdict"]]} · {j["fit"]}/100\n\n'
-               f'{x(j["summary"], 300)}' + ("\n\n<b>Gaps</b>\n" + "\n".join("• " + x(g, 120) for g in gaps[:4]) if gaps else "") + f'\n\n{x(j["url"])}',
+               f'{facts}\n{x(j["summary"], 300)}' + ("\n\n<b>Gaps</b>\n" + "\n".join("• " + x(g, 120) for g in gaps[:4]) if gaps else "") + f'\n\n{x(j["url"])}',
          [[btn("📄 Prepare application", "jw", jid), btn("⏭ Skip", "js", jid)]])
     with s.tx(person) as (d, log):
         d["jobs"][jid]["card_sent"] = True
@@ -217,7 +224,8 @@ def show_post(person, chat, iid, item):
 
 def show_found(person, chat, rows):
     """New jobs: one short note. The list itself opens when they want it."""
-    best = "\n".join(f'• {x(r["title"], 70)}, {x(r["company"], 40)}' for _, r in rows[:3])
+    have = lists.mine(person)
+    best = "\n".join(f'• {x(r["title"], 70)}, {x(r["company"], 40)}\n{lists.facts(r.get("text"), have)}' for _, r in rows[:3])
     show(chat, f'<b>🆕 {len(rows)} new {"job" if len(rows) == 1 else "jobs"} for you</b>\n{best}' + (f"\nand {len(rows) - 3} more" if len(rows) > 3 else ""), [[btn("📋 Look through them", "jl", "open", "new")]])
 
 
@@ -230,8 +238,14 @@ def show_jobs(person, chat, v, mid=None):
     try:
         api("editMessageText", chat_id=chat, message_id=mid, text=text, parse_mode="HTML", link_preview_options={"is_disabled": True}, reply_markup={"inline_keyboard": keys})
     except urllib.error.HTTPError as e:
-        if e.code != 400:                                    # 400: nothing on it changed
+        if e.code != 400:
             raise
+        try:
+            same = "not modified" in e.read().decode("utf-8", "ignore")
+        except (AttributeError, OSError, ValueError):
+            same = True
+        if not same:                                         # that message can't be changed any more, so send a new one
+            show(chat, text, keys)
 
 
 def on_list(person, chat, what, arg, mid):
@@ -269,7 +283,7 @@ def show_details(person, chat, ident):
     if post.get("status") == "rejected":
         return show_no_match(person, chat, next(i for i, p in s.inbox(person).items() if p is post or p == post), post)
     words = re.sub(r"\n{2,}", "\n", re.sub(r"<[^>]+>", " ", html.unescape(r.get("text") or "")))
-    show(chat, f'<b>{x(r["title"])}</b>\n{x(r["company"])}\n{x(r["state"])}\n\n{x(post.get("reason") or words, 1800)}\n\n{x(r["url"]) if r["url"].startswith("http") else ""}',
+    show(chat, f'<b>{x(r["title"])}</b>\n{x(r["company"])}\n{x(r["state"])}\n{lists.facts(r.get("text"), lists.mine(person))}\n\n{x(post.get("reason") or words, 1800)}\n\n{x(r["url"]) if r["url"].startswith("http") else ""}',
          [[btn("📄 Prepare", "do", "prepare", ident), btn("⏭ Skip", "do", "skip", ident)]] if lists.tab(r["state"]) == "new" else None)
 
 
@@ -302,12 +316,90 @@ def show_mail(person, chat, mails):
                 keys.append([btn(f"✅ {firm}: it arrived", "fy", m["job"])])
             elif m["kind"] in ("offer", "interview", "rejected") and d["jobs"][m["job"]]["status"] != m["kind"]:
                 keys.append([btn(f"Record for {firm}: {m['kind']}", "mj", m["job"], m["kind"])])
+    if any(m["kind"] == "interview" and m.get("job") not in d["jobs"] for m in mails):
+        keys.append([btn("🎓 Prepare me", "prep", "pick")])
     if len(mails) > 10:
         lines.append(f"\nand {len(mails) - 10} more in your inbox")
     show(chat, "\n".join(lines) + "\n\nCheck the sender before you open a link or share anything.", keys or None)
 
 
 WORK = {}                                           # one post at a time per computer
+
+
+def prep_jobs(person, chat, ids=None):
+    d = s.load(person)
+    if ids is None:
+        ids = {jid for jid, j in d["jobs"].items() if j["status"] in ("interview", "applied")}
+    keys = [[btn(f'{j["title"]}, {d["companies"][j["company"]]["name"]}'[:60], "prep", jid)] for jid, j in d["jobs"].items() if jid in ids]
+    if not keys:
+        return say(chat, "No jobs to choose yet. Tap /jobs to find your application.")
+    for i in range(0, len(keys), 40):
+        say(chat, "Which job is the interview for?", keys[i:i + 40])
+
+
+def queue_prep(person, jid, again=False):
+    with s.tx(person) as (d, log):
+        j = d["jobs"].get(jid)
+        if not j:
+            raise s.Refused("that job is gone. Tap /prep to choose another")
+        if again or not j.get("prep"):
+            j["prep"] = "waiting"
+
+
+def prep_work(person, chat):
+    for jid, j in s.load(person)["jobs"].items():
+        key = ("prep", person, jid)
+        process = WORK.get(key)
+        if process and process.poll() is None:
+            continue
+        WORK.pop(key, None)
+        if j.get("prep") != "waiting":
+            continue
+        pack = s.read_json(interview.path(person, jid), {})
+        if pack:
+            pages = interview.pages(pack)
+            for page in pages[:-1]:
+                say(chat, page)
+            say(chat, pages[-1], [[btn("🔁 Practise", "practice", jid), btn("📄 Send as file", "prepfile", jid)]])
+        else:
+            if not process or process.returncode == 0:
+                try:
+                    WORK[key] = start("interview.py", person, jid)
+                    continue
+                except OSError:
+                    pass
+            say(chat, f'I couldn’t finish the interview pack for {job_name(person, jid)}. Check that your profile has examples of your work, then try again.',
+                [[btn("Try again", "prep", jid)]])
+        with s.tx(person) as (d, log):
+            d["jobs"][jid]["prep"] = "ready" if pack else "failed"
+
+
+def practise(person, chat, jid, action, parts=()):
+    st, key = state(), f"practice_{person}"
+    if st.get(f"qa_{person}") or st.get(f"edit_{person}"):
+        raise s.Refused("finish your answer or tap /cancel, then tap Practise")
+    if apply.rows(person).get(st.get(f"form_{person}"), {}).get("status") in ("asking", "review"):
+        raise s.Refused("finish the form first, then tap Practise")
+    pack = s.read_json(interview.path(person, jid), {})
+    if not pack:
+        raise s.Refused("this pack isn't ready. Tap /prep to get it")
+    session = st.get(key)
+    if action == "start":
+        if not session or session["job"] != jid:
+            session = dict(job=jid, n=0, got=0, token=secrets.token_hex(4))
+    else:
+        if not session or session["job"] != jid or action == "skip" and list(parts) != [session["token"], str(session["n"])]:
+            raise s.Refused("that question is finished. Use the latest Skip button or tap /prep")
+        q = pack["questions"][session["n"]]
+        say(chat, q["hint"] + "\n\n" + interview.story(pack["stories"]["abc".index(q["story"])]))
+        session["n"] += 1
+        session["got"] += action == "answer"
+    n = session["n"]
+    state(**{key: session if n < 8 else None})
+    if n == 8:
+        return say(chat, f'You practised {session["got"]} of 8. Tap Practise to go again.')
+    say(chat, f'{n + 1} of 8 · {pack["questions"][n]["question"]}\n\nType your answer, skip or /cancel.',
+        [[btn("Skip", "prepskip", jid, session["token"], str(n))]])
 
 
 def start(script, *args):
@@ -433,7 +525,7 @@ def forms(person, chat):
                 apply.update(person, jid, starts=tries + 1)
                 WORK[f"form_{person}"] = start("form_fill.py", "apply", person, jid)
     for jid, a in apply.rows(person).items():
-        if a["status"] in ("asking", "review") and state().get(f"qa_{person}"):
+        if a["status"] in ("asking", "review") and (state().get(f"qa_{person}") or state().get(f"practice_{person}")):
             continue                                         # one conversation at a time
         news = [a["status"], a.get("fp"), a.get("error"), (a.get("ask") or [None])[0]]
         if a["status"] in ("asking", "review", "person", "submitting", "applied", "unknown", "duplicate", "failed") and a.get("told") != news and (a["status"] != "submitting" or a.get("error")):
@@ -688,7 +780,22 @@ def on_button(chat, data, mid=None, shown_text=""):
     if not person:
         return
     act, ident, *rest = data.split(":")
-    if act == "answer":
+    if act == "prep":
+        if ident == "pick":
+            return prep_jobs(person, chat)
+        queue_prep(person, ident, again=True)
+        say(chat, f"I’ll bring your interview pack for {job_name(person, ident)} here.")
+    elif act in ("practice", "prepskip"):
+        practise(person, chat, ident, "start" if act == "practice" else "skip", rest)
+    elif act == "prepfile":
+        path = interview.path(person, ident).with_suffix(".txt")
+        if not path.is_file():
+            pack = s.read_json(path.with_suffix(".json"), {})
+            if not pack:
+                raise s.Refused("the file is missing. Tap /prep to get your pack")
+            path.write_text("\n\n".join(interview.pages(pack)), encoding="utf-8")
+        send_file(chat, path, job_name(person, ident))
+    elif act == "answer":
         with s.tx(person) as (d, log):
             c = d["contacts"].get(ident, {})
             if c.get("reply_on_card") and rest == [c["reply_key"]] and c.get("stage") != "closed":
@@ -746,7 +853,7 @@ def on_button(chat, data, mid=None, shown_text=""):
     elif act == "e":
         if s.load(person)["messages"][ident]["status"] != "draft":
             raise s.Refused("only a draft can be edited")
-        state(**{f"edit_{person}": ident})
+        state(**{f"edit_{person}": ident, f"practice_{person}": None})
         say(chat, f"Send me the full new message text for {about(person, ident)}. /cancel to stop.")
     elif act == "x":
         s.mark_sent(person, ident)
@@ -766,12 +873,14 @@ def on_button(chat, data, mid=None, shown_text=""):
         on_list(person, chat, ident, rest[0], mid)
     elif act == "qh":
         g = lists.sort_gaps(s.inbox(person)[ident].get("gaps"))
-        state(**{f"qa_{person}": {"post": ident, "n": 0, "got": 0, "asks": g["years"] + g["skills"] + g["terms"]}})
+        state(**{f"qa_{person}": {"post": ident, "n": 0, "got": 0, "asks": g["years"] + g["skills"] + g["terms"]}, f"practice_{person}": None})
         next_question(person, chat)
     elif act == "gap":
         ask_gaps(person, chat, ident)
     elif act == "mj":
         jh.set_job(person, ident, rest[0])
+        if rest[0] == "interview":
+            queue_prep(person, ident)
         say(chat, f"Recorded for {job_name(person, ident)}: {rest[0]}.")
     elif act == "do":
         act_on(person, chat, ident, rest[0])
@@ -789,7 +898,7 @@ def on_button(chat, data, mid=None, shown_text=""):
         state(**{f"plan_{person}": None})
         say(chat, "Okay, nothing changed.")
     elif act == "qa":
-        state(**{f"qa_{person}": {"post": ident, "n": 0, "got": 0}})
+        state(**{f"qa_{person}": {"post": ident, "n": 0, "got": 0}, f"practice_{person}": None})
         next_question(person, chat)
     elif act in ("qs", "qx"):
         q = state().get(f"qa_{person}")
@@ -875,6 +984,14 @@ def on_button(chat, data, mid=None, shown_text=""):
     elif act in "ic":
         s.set_stage(person, ident, {"i": "interview", "c": "closed"}[act])
         say(chat, f"{who(person, ident)}: marked as {'interview' if act == 'i' else 'closed'}.")
+        if act == "i":
+            d = s.load(person)
+            jobs = {m["job"] for m in d["messages"].values() if m["contact"] == ident and m.get("job") in d["jobs"]}
+            jobs = jobs or {i for i, j in d["jobs"].items() if j["company"] == d["contacts"][ident]["company"] and j["status"] not in ("skipped", "rejected", "offer")}
+            if len(jobs) == 1:
+                queue_prep(person, jobs.pop())
+            else:
+                prep_jobs(person, chat, jobs or None)
     elif act in ("jw", "js"):
         with s.tx(person) as (d, log):
             if d["jobs"][ident]["status"] != "found":
@@ -913,7 +1030,7 @@ def on_text(chat, text):
     if text.split()[:1] == ["/start"]:
         welcome(person, chat)
     elif text == "/cancel":
-        state(**{f"edit_{person}": None})
+        state(**{f"edit_{person}": None, f"practice_{person}": None, f"qa_{person}": None})
         say(chat, "Okay.")
     elif editing and not text.startswith("/"):
         s.edit(person, editing, text)
@@ -926,6 +1043,10 @@ def on_text(chat, text):
             talk.remember(person, questions[q["n"]], text)
         state(**{f"qa_{person}": {**q, "n": q["n"] + 1, "got": q["got"] + 1}})
         next_question(person, chat)
+    elif text == "/prep":
+        prep_jobs(person, chat)
+    elif not text.startswith("/") and state().get(f"practice_{person}"):
+        practise(person, chat, state()[f"practice_{person}"]["job"], "answer")
     elif text == "/jobs":
         show_jobs(person, chat, {"tab": "new"})
     elif text == "/gaps":
@@ -998,7 +1119,7 @@ def handle(update):
     try:
         if q:
             on_button(chat["id"], q["data"], q["message"].get("message_id"), q["message"].get("text", ""))
-            if q["data"].split(":")[0] not in ("e", "o", "info", "i", "r", "jl", "do", "fv", "qa", "qh", "gap", "mj", "fo") and q["message"].get("message_id"):
+            if q["data"].split(":")[0] not in ("e", "o", "info", "i", "r", "jl", "do", "fv", "qa", "qh", "gap", "mj", "fo", "prep", "practice", "prepfile") and q["message"].get("message_id"):
                 try:                               # this card is dealt with, so its buttons go away
                     api("editMessageReplyMarkup", chat_id=chat["id"], message_id=q["message"]["message_id"], reply_markup={"inline_keyboard": []})
                 except urllib.error.HTTPError:
@@ -1064,9 +1185,37 @@ def trouble(where, e):
     print(f"{where}:", type(e).__name__, flush=True)
 
 
-def tick(person, chat):
+READING = {}                                        # person: the mail check that is running
+
+
+def mail_check(person, chat):
+    """Reading a mailbox can take a minute. Beside the chat, so taps are answered meanwhile."""
+    if time.time() - state().get(f"inbox_{person}", 0) <= 300:
+        return
+    def work():
+        try:
+            incoming(person, chat)
+            down = state().get(f"maildown_{person}", {})
+            if down.get("count"):                          # it works again, so old failures don't add up to a false alarm
+                state(**{f"maildown_{person}": {**down, "count": 0}})
+        except Exception as e:
+            trouble("mail", e)
+            try:
+                mail_down(person, chat, e)
+            except Exception as e:
+                trouble("mail", e)
+    READING[person] = threading.Thread(target=work, daemon=True)
+    READING[person].start()
+
+
+def tick(person, chat, beside=False):
     """Each part on its own, so one that fails never stops the others."""
-    for name, part in (("sending", outgoing), ("plan", daily), ("posts", posts), ("typing", listen), ("forms", lambda p, c: apply.enabled(p) and forms(p, c)), ("mail", incoming), ("drafts", conversations), ("applications", lambda p, c: 9 <= s.now().hour < 21 and application_reminders(p, c))):
+    reading = person in READING and READING[person].is_alive()
+    for name, part in (("sending", outgoing), ("plan", daily), ("posts", posts), ("typing", listen), ("forms", lambda p, c: apply.enabled(p) and forms(p, c)), ("mail", incoming), ("drafts", conversations), ("interview prep", prep_work), ("applications", lambda p, c: 9 <= s.now().hour < 21 and application_reminders(p, c))):
+        if reading and name in ("sending", "mail"):         # an email sent now could look like one they sent themselves
+            continue
+        if beside and name == "mail":
+            part = mail_check
         try:
             part(person, chat)
         except Exception as e:
@@ -1149,6 +1298,8 @@ def incoming(person, chat):
         except OSError:
             mails = []
         if mails:
+            for jid in {m.get("job") for m in mails if m["kind"] == "interview"} & d["jobs"].keys():
+                queue_prep(person, jid)
             show_mail(person, chat, mails)
         for cid, kind, text in mailer.check_replies(person):
             name = who(person, cid)
@@ -1269,6 +1420,8 @@ def application_answer(person, chat, jid, parts):
             j["reminder_done"] = True
             if action in ("interview", "rejected"):
                 j["status"] = action
+                if action == "interview":
+                    j.setdefault("prep", "waiting")
                 j.setdefault("stage_dates", {}).setdefault(action, s.stamp())
             if action != "stop":
                 j["application_news"] = s.stamp()
@@ -1309,7 +1462,7 @@ def main():
             chat = s.config().get("people", {}).get(person, {}).get("telegram_id")
             if chat:
                 try:
-                    tick(person, chat)
+                    tick(person, chat, beside=True)
                 except Exception as e:
                     print(f"{person}:", type(e).__name__, flush=True)
 
