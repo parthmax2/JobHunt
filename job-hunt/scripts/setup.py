@@ -3,11 +3,13 @@
   python setup.py install [folder]   gets everything needed: the whole project, pypdf and the resume compiler
   python setup.py new <name> "<Full Name>"   adds a person with an empty profile; no questions, no passwords
   python setup.py person <name>      adds a person, or finishes an unfinished one (asks questions here)
+  python setup.py person <name> telegram|email    only that part
   python setup.py autostart on|off   start the bot and dashboard when you log in to Windows
   python setup.py check              looks for private details in the files git would publish (runs before each commit)
   python setup.py share              makes a clean copy for other people in share/, without your data
 Passwords are typed here, hidden, and saved only in private/config.json. Never paste them into a chat."""
-import getpass, importlib, io, json, os, re, shutil, smtplib, subprocess, sys, urllib.request, zipfile
+import getpass, importlib, io, json, os, re, secrets, shutil, smtplib, subprocess, sys, time, urllib.request, zipfile
+from datetime import timedelta
 from pathlib import Path
 import form_fill, resume, run, store as s
 
@@ -38,7 +40,7 @@ def state():
     rows = [("Telegram bot token", bool(re.fullmatch(TOKEN, c.get("telegram_token", ""))), f"{scripts}setup.py person <name>"),
             ("Resume PDFs", resume.pdf_reader(), f"{scripts}setup.py install"),
             ("LaTeX for resumes (optional, the built-in maker gives the same design)", bool(resume.compiler()), f"{scripts}setup.py install"),
-            ("Form filler", form_fill.ready(), "see Form filler in job-hunt/SETUP.md"),
+            ("Form filler", form_fill.ready(), f"{scripts}setup.py install"),
             ("Reads shared job posts (Codex)", worker.signed_in(), "install the Codex extension in VS Code and sign in"),
             ("Starts when you log in", starts_here(), f"{scripts}setup.py autostart on"),
             ("Running now", running and not other,
@@ -47,8 +49,8 @@ def state():
         me, prof = c.get("people", {}).get(p, {}), s.profile(p)
         rows += [(f"{p}: profile has work and proof", bool((prof.get("experience") or prof.get("projects")) and prof.get("skills")),
                   f'tell Claude or Codex: "use max-resume to build the profile for {p} from my resume"'),
-                 (f"{p}: Telegram", bool(me.get("telegram_id")), f"send /start to the bot, then {scripts}setup.py person {p}"),
-                 (f"{p}: email", bool((me.get("email") or {}).get("app_password")), f"{scripts}setup.py person {p}")]
+                 (f"{p}: Telegram", bool(me.get("telegram_id")), f"{scripts}setup.py person {p} telegram"),
+                 (f"{p}: email", bool((me.get("email") or {}).get("app_password")), f"{scripts}setup.py person {p} email")]
     return rows
 
 
@@ -75,7 +77,71 @@ def new(slug, name):
     return f"Added {slug}. The profile is empty: build it with max-resume from their resume."
 
 
-def person(slug):
+def secret(question, rule):
+    """A hidden answer. Ctrl+V doesn't paste in some Windows terminals, so then it is read from the clipboard."""
+    for _ in range(3):
+        got = getpass.getpass(f"{question} (hidden; right-click or Ctrl+V to paste, Enter to leave): ")
+        if "\x16" in got and os.name == "nt":
+            got = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard"], capture_output=True, text=True, errors="replace").stdout
+        got = re.sub(r"\s", "", got)
+        if not got or re.fullmatch(rule, got):
+            print(f"  Got {len(got)} characters." if got else "  Left as it is.")
+            return got
+        print(f"  That has {len(got)} characters and doesn't look right. Copy it again.")
+    return ""
+
+
+def telegram(slug):
+    """One link to tap instead of copying a number."""
+    token = s.config().get("telegram_token", "")
+    if not re.fullmatch(TOKEN, token):
+        print("\nTelegram: open @BotFather, send /newbot, and copy the token it gives you.")
+        token = secret("Bot token", TOKEN)
+        if not token:
+            return print("  Telegram left for later.")
+        save_config(lambda c: c.update(telegram_token=token))
+    try:
+        name = json.load(urllib.request.urlopen(f"https://api.telegram.org/bot{token}/getMe", timeout=20))["result"]["username"]
+    except (OSError, ValueError, KeyError):                  # never show the address: it holds the token
+        return print("  Telegram didn't accept that token, or there is no internet. Run this again to retry; to replace the token, clear telegram_token in private/config.json.")
+    code = secrets.token_urlsafe(12)
+    save_config(lambda c: (c.update(link={"code": code, "person": slug, "until": s.stamp(s.now() + timedelta(minutes=15))}), c["people"].setdefault(slug, {}).pop("telegram_id", None)))
+    print(run.background())
+    print(f"\nOn your phone or computer, open this link and press Start:\n  https://t.me/{name}?start={code}\nWaiting for you (up to 3 minutes)...", flush=True)
+    for _ in range(90):
+        if s.config().get("people", {}).get(slug, {}).get("telegram_id"):
+            return print("  Connected.")
+        time.sleep(2)
+    print(f"  Not connected yet. The link works for 15 minutes; check with: python job-hunt/scripts/setup.py")
+
+
+def gmail(slug, usual):
+    old = dict((s.config().get("people", {}).get(slug, {}).get("email")) or {})
+    if old.get("app_password"):
+        print(f"\nGmail: {old['address']} is already set up. Press Enter twice to keep it.")
+    else:
+        print("\nGmail: turn on 2-Step Verification, then make an app password at https://myaccount.google.com/apppasswords\nMake it while signed in to the same Gmail address you give here.")
+    address = ask("Gmail address to send from", old.get("address") or usual or "", r"[^@\s]+@[^@\s]+\.\w+")
+    for _ in range(3):
+        word = secret(f"App password for {address}", r"[A-Za-z]{16}")
+        if not word:
+            return
+        try:
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as box:
+                box.login(address, word)
+            save_config(lambda c: c["people"].setdefault(slug, {}).update(email={**old, "address": address, "app_password": word}))
+            return print("  Gmail accepted it.")
+        except smtplib.SMTPAuthenticationError:
+            print(f"  Gmail refused it for {address}, so it was not saved. Usual reasons: the password was made in another Google account, or it is your normal password. Try again.")
+        except OSError:
+            return print("  Couldn't reach Gmail, so it was not saved. Try again later.")
+
+
+def person(slug, only=None):
+    if only:
+        s.check_person(slug)
+        telegram(slug) if only == "telegram" else gmail(slug, s.profile(slug).get("contact", {}).get("email"))
+        return show(slug)
     good_name(slug)
     path, new = s.DATA / slug / "profile.json", slug not in s.people()
     old = s.read_json(path, blank("", {}, {}))
@@ -97,32 +163,11 @@ def person(slug):
             s.add_dnc("company", boss, f"current employer of {slug}")
     with s.lock():
         s.write_json(path, old)
-    me = s.config().get("people", {}).get(slug, {})
-    mail = dict(me.get("email") or {})
-    token = s.config().get("telegram_token", "")
-    if not re.fullmatch(TOKEN, token):
-        print("\nTelegram: open @BotFather, send /newbot, and copy the token it gives you.")
-        token = getpass.getpass("Bot token (hidden): ").strip()
-        token = token if re.fullmatch(TOKEN, token) else ""
-    print("\nStart the bot (python job-hunt/scripts/run.py) and send it /start. It replies with a number.")
-    tid = ask("That number", str(me.get("telegram_id") or ""), r"\d{5,15}")
-    print("\nGmail: turn on 2-Step Verification, then make an app password at https://myaccount.google.com/apppasswords")
-    word = getpass.getpass("App password (hidden, Enter to keep or leave): ").replace(" ", "")
-    if word:
-        try:
-            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as box:
-                box.login(c["email"], word)
-            mail = {**mail, "address": c["email"], "app_password": word}
-            print("  Gmail accepted it.")
-        except smtplib.SMTPAuthenticationError:
-            print("  Gmail refused it, so it was not saved. Check the email address and make a new app password.")
-        except OSError:
-            print("  Couldn't reach Gmail, so it was not saved. Try again later.")
-
-    def change(cfg):
-        cfg["telegram_token"] = token or cfg.get("telegram_token", "")
-        cfg["people"][slug] = {**me, "telegram_id": tid, "email": mail or {"address": c.get("email", ""), "app_password": ""}}
-    save_config(change)
+    save_config(lambda c: c["people"].setdefault(slug, {}))
+    if not s.config()["people"][slug].get("telegram_id"):
+        telegram(slug)
+    if not (s.config()["people"][slug].get("email") or {}).get("app_password"):
+        gmail(slug, c.get("email"))
     print("\nSaved.")
     show(slug)
 
@@ -204,6 +249,9 @@ def install(folder=None):
     build = [sys.executable, str(resume.BASE / "max-resume/scripts/build_pdf.py")]
     if not resume.compiler():
         subprocess.run([*build, "--install-engine", str(s.ROOT / "tools/tectonic")])
+    if not form_fill.ready():
+        print("Getting the form filler and its browser (about 150 MB)", flush=True)
+        form_fill.install()
     ok = resume.pdf_reader()
     if resume.compiler():                                               # the first build downloads fonts and packages; later ones work offline
         print("Building a test page. The first time can take a few minutes.", flush=True)
@@ -252,6 +300,7 @@ RULES = """# JobHunt
 Two skills live in this folder. Read the matching file before starting:
 - Job search, companies, outreach, follow-ups, replies, "what should I do today": `job-hunt/SKILL.md`
 - Resumes and applications: `max-resume/SKILL.md` (this copy, not an installed one). Workspace: `data/<person>/`
+- Fill a job form: run exactly `python job-hunt/scripts/form_fill.py open <person> <link>` and tell the person what it says is left. Never write your own browser code for this, and never answer the leftover questions for them.
 
 People are the folders in `data/`. If it's unclear who a request is for, ask. New person: `python job-hunt/scripts/setup.py new <name> "<Full Name>"`. Telegram and Gmail: they run `setup.py person <name>` in their own terminal.
 Before the first task in a chat, run `python job-hunt/scripts/setup.py` and fix what is missing with `setup.py install`. Never replace a missing part with your own script or design.
@@ -347,8 +396,8 @@ if __name__ == "__main__":
             show()
         elif a[0] == "new" and len(a) == 3:
             print(new(a[1], a[2]))
-        elif a[0] == "person" and len(a) == 2:
-            person(a[1])
+        elif a[0] == "person" and (len(a) == 2 or len(a) == 3 and a[2] in ("telegram", "email")):
+            person(*a[1:])
         elif a[0] == "autostart" and a[1:] in (["on"], ["off"]):
             print("Start at login is", autostart(a[1] == "on"))
         elif a == ["check"]:

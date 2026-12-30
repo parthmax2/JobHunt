@@ -1,11 +1,15 @@
 """Telegram approval bot. Run: python bot.py   (stop with Ctrl+C)"""
-import html, json, re, subprocess, sys, time, urllib.error, urllib.request, uuid
+import html, json, re, secrets, subprocess, sys, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 import linkedin_open, mailer, store as s
 
+ASKING = re.compile(r"\b(updates?|status|progress|(is|are) (it|they|that|this|my \w+) (done|ready)|(done|ready) ?(yet|\?)|how long|how much time|where is|what happened|kya hua|ho gaya|hua kya|kitna time)(\b|$|(?<=\?))", re.I)
+SMALL_TALK = re.compile(r"^\W*(ok(ay)?|thanks?( you)?|thx|hi+|hello|hey|yes|no|cool|great|nice|fine|theek( hai)?|thik( hai)?|achha?|haan?|nahi)\W*$", re.I)
+MOVING = re.compile(r"\b(relocat\w*|shift(ing)? to|mov(e|ing) to)\b", re.I)
+NOT_MOVING = re.compile(r"\b(not|can'?t|cannot|don'?t|won'?t|never|nahi)\b", re.I)
 NO_NOTE = "(No note: just click Connect)"
 STATE = s.PRIVATE / "bot_state.json"
-HELP = ("Send me a screenshot or the text of a job post and I'll prepare the application.\n\n/today  plan for today\n/next  show what is waiting for you\n/due  follow-ups\n/stats  your numbers\n"
+HELP = ("Send me a screenshot or the text of a job post and I'll prepare the application. Ask \"any update?\" while you wait.\n\n/today  plan for today\n/next  show what is waiting for you\n/due  follow-ups\n/stats  your numbers\n"
         "/pause  stop sending  /resume  start again\n/cancel  stop editing")
 
 
@@ -153,13 +157,14 @@ def show_post(person, chat, iid, item):
     if item["status"] == "found":
         say(chat, f'🆕 {what}\n{item.get("location", "")}\n{item["url"]}', [[btn("📄 Prepare", "w", iid), btn("⏭ Skip", "d", iid)]])
     elif item["status"] == "rejected":
-        say(chat, f'🙅 Not for you: {what}\n{item["reason"]}', pass_on)
+        say(chat, f'🙅 Not for you: {what}\n{item["reason"]}' + ("\n\nDid I get something wrong? Tell me, for example: I can relocate." if item.get("title") else ""),
+            ([[btn("📄 Prepare it anyway", "again", iid)]] if item.get("title") else []) + (pass_on or []) or None)
     elif item["status"] == "failed":
         say(chat, f'❌ Could not prepare {what}\n{item.get("error", "")}', [[btn("🔁 Try again", "w", iid)]])
     elif item["status"] == "ready":
         lines = [f"<b>📝 Ready: {x(what)}</b>", x(item.get("reason"), 300)]
         lines += ["\n<b>Gaps</b>"] + ["• " + x(g, 160) for g in item["gaps"]] if item.get("gaps") else []
-        lines += ["\n<b>Tell Claude</b>"] + ["❓ " + x(q, 200) for q in item["questions"]] if item.get("questions") else []
+        lines += ["\n<b>Tell Claude or Codex</b>"] + ["❓ " + x(q, 200) for q in item["questions"]] if item.get("questions") else []
         show(chat, "\n".join(lines), pass_on)
         if item.get("message"):
             if not s.load(person)["messages"][item["message"]].get("card_sent"):
@@ -190,20 +195,45 @@ def posts(person, chat):
             running = True
 
 
+def latest(person):
+    """The post shared last, or None."""
+    rows = [(r["at"], i) for i, r in s.inbox(person).items() if r["status"] != "found" and not r.get("url")]
+    return max(rows)[1] if rows else None
+
+
+def progress(person):
+    """What is happening with the posts they shared."""
+    rows = s.inbox(person)
+    busy = [r for r in rows.values() if r["status"] in ("new", "working")]
+    if busy:
+        now = next((r for r in busy if r["status"] == "working"), None)
+        mins = int((s.now() - s.parse((now or busy[0])["updated"])).total_seconds() // 60)
+        text = f"⏳ I'm checking the company and writing the email and resume. Started {mins or 'less than 1'} min ago; it usually takes 2 to 7." if now else "⏳ Your post is next in line."
+        return text + (f"\n{len(busy) - 1} more waiting." if len(busy) > 1 else "")
+    r = rows.get(latest(person) or "")
+    if not r:
+        return "Nothing is being prepared. Send me a job post to start."
+    what = f'{r.get("title") or "your post"} at {r.get("company") or "unknown company"}'
+    end = {"ready": "is ready. Tap /next to see it.", "rejected": f'was not a match: {r.get("reason", "")}', "failed": f'could not be prepared: {r.get("error", "")}'}
+    return f'Last one: {what} {end.get(r["status"], "was skipped.")}'
+
+
 def plan(person):
     d = s.load(person)
     st, due = s.stats(d), [r for r in s.followups_due(d) if r["is_due"] and not r["drafted"]]
     prep = [j["title"] for j in d["jobs"].values() if j["status"] == "wanted" and not j.get("resume")]
     stale, answer = s.stale_requests(d), [c["name"] for c in d["contacts"].values() if c.get("stage") == "replied"]
     many = lambda n, one, more: f"{n} {one if n == 1 else more}"
+    busy = sum(r["status"] in ("new", "working") for r in s.inbox(person).values())
     rows = [f"💬 <b>Answer {x(n)}</b>" for n in answer]
     rows += [f'✅ {many(st["waiting_approval"], "message", "messages")} to approve'] if st["waiting_approval"] else []
     rows += [f'🔁 Follow up with {x(r["name"])}, {x(r["company"])}' for r in due]
     rows += [f"📄 Apply: {x(t, 80)}" for t in prep]
     rows += [f'⏳ {many(len(stale), "request", "requests")} unanswered for {s.STALE_DAYS} days'] if stale else []
+    rows += [f"⏳ {many(busy, 'post is', 'posts are')} being prepared"] if busy else []
     text = "<b>☀️ Your plan today</b>\n" + ("\n".join(rows) or "Nothing is waiting.")
     if answer or due or prep or stale or st["waiting_approval"] < 5:
-        text += f"\n\nTell Claude:\n<code>run the daily job hunt for {x(person)}</code>"
+        text += f"\n\nTell Claude or Codex:\n<code>run the daily job hunt for {x(person)}</code>"
     return text
 
 
@@ -287,6 +317,18 @@ def on_button(chat, data):
             raise s.Refused("this post was already handled")
         s.inbox_update(person, ident, status="new" if act == "w" else "skipped", tries=0)
         say(chat, "Preparing it. This takes a few minutes." if act == "w" else "Skipped.")
+    elif act == "again":
+        item = s.inbox(person).get(ident)
+        if not item or item["status"] != "rejected":
+            raise s.Refused("this post was already handled")
+        note, known = item.pop("asked", "") or "", item.get("note", "")
+        s.inbox_update(person, ident, status="new", tries=0, anyway=True, told=None, asked=None, note="\n".join(x for x in (known, note) if x))
+        if MOVING.search(note) and not NOT_MOVING.search(note):
+            with s.lock():
+                p = s.profile(person)
+                p.setdefault("jobSearch", {})["relocate"] = f"{note} (said on Telegram, {s.now():%Y-%m-%d})"
+                s.write_json(s.DATA / person / "profile.json", p)
+        say(chat, "👍 Preparing it again. This takes a few minutes." + (" I'll remember you can relocate." if MOVING.search(note) and not NOT_MOVING.search(note) else ""))
     elif act == "g":
         item = s.inbox(person)[ident]
         other = next(o for o in s.people() if o != person)
@@ -313,11 +355,26 @@ def on_button(chat, data):
         say(chat, "On the list to prepare." if act == "jw" else "Skipped.")
 
 
+def connect(chat, code):
+    """Link this chat to a person when the code from setup.py matches. The code works once, for 15 minutes."""
+    with s.lock():
+        c = s.config()
+        want = c.get("link") or {}
+        if not code or not want or not secrets.compare_digest(code.encode(), want["code"].encode()) or s.now() > s.parse(want["until"]):
+            return None
+        c.pop("link")
+        c.setdefault("people", {}).setdefault(want["person"], {})["telegram_id"] = str(chat)
+        s.write_json(s.PRIVATE / "config.json", c)
+        return want["person"]
+
+
 def on_text(chat, text):
     person = person_for(chat)
     if not person:
         if text.startswith("/start"):
-            say(chat, f"Your Telegram ID is {chat}. Add it to private/config.json to use this bot.")
+            who = connect(chat, text[6:].strip())
+            say(chat, f"✅ Connected. Hi {s.profile(who).get('name', who).split()[0]}!\n\n{HELP}" if who else
+                f"This chat isn't connected yet. On the computer, run: python job-hunt/scripts/setup.py person <name>\nThen open the link it shows. (Your Telegram ID is {chat}.)")
         return
     editing = state().get(f"edit_{person}")
     if text == "/cancel":
@@ -343,8 +400,18 @@ def on_text(chat, text):
         say(chat, "Sending paused." if text == "/pause" else "Sending is on.")
     elif not text.startswith("/") and (len(text) > 60 or re.search(r"https?://", text)):
         take(person, chat, text, [])
-    else:
+    elif text.startswith("/") or SMALL_TALK.search(text):
         say(chat, HELP)
+    elif ASKING.search(text) and not MOVING.search(text):
+        say(chat, progress(person))
+    else:
+        iid = latest(person)
+        item = s.inbox(person).get(iid or "", {})
+        if item.get("status") == "rejected" and item.get("title") and (s.now() - s.parse(item["updated"])).total_seconds() < 86400:
+            s.inbox_update(person, iid, asked=text[:300])
+            say(chat, f'Should I prepare {item["title"]} at {item.get("company") or "unknown company"} again, knowing this?\n\n"{text[:300]}"', [[btn("✅ Yes, prepare it", "again", iid)]])
+        else:
+            say(chat, "I didn't understand that. " + HELP)
 
 
 def take(person, chat, text, files, group=None):
@@ -427,7 +494,7 @@ def tick(person, chat):
             if kind == "bounce":
                 say(chat, f"📭 Email to {who} bounced. Closed.")
             else:
-                show(chat, f"<b>💬 {x(who)} replied</b>\n<blockquote>{x(text, 2500)}</blockquote>\nAnswer today. Tell Claude:\n<code>draft my answer to {x(d['contacts'][cid]['name'])}, for {x(person)}</code>",
+                show(chat, f"<b>💬 {x(who)} replied</b>\n<blockquote>{x(text, 2500)}</blockquote>\nAnswer today. Tell Claude or Codex:\n<code>draft my answer to {x(d['contacts'][cid]['name'])}, for {x(person)}</code>",
                     [[btn("🎤 Interview", "i", cid), btn("Close", "c", cid)]])
 
 

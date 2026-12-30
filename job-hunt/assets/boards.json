@@ -1,62 +1,28 @@
 [
- {
-  "ats": "ashby",
-  "board": "bolna"
- },
- {
-  "ats": "ashby",
-  "board": "smallest"
- },
- {
-  "ats": "ashby",
-  "board": "sarvam"
- },
- {
-  "ats": "ashby",
-  "board": "lyzr"
- },
- {
-  "ats": "ashby",
-  "board": "ema"
- },
- {
-  "ats": "ashby",
-  "board": "elevenlabs"
- },
- {
-  "ats": "ashby",
-  "board": "cartesia"
- },
- {
-  "ats": "ashby",
-  "board": "gigaml"
- },
- {
-  "ats": "ashby",
-  "board": "deepgram"
- },
- {
-  "ats": "ashby",
-  "board": "avoca"
- },
- {
-  "ats": "ashby",
-  "board": "level-ai"
- },
- {
-  "ats": "lever",
-  "board": "levelai"
- },
- {
-  "ats": "greenhouse",
-  "board": "turing"
- },
- {
-  "ats": "greenhouse",
-  "board": "observeai"
- },
- {
-  "ats": "greenhouse",
-  "board": "truefoundry"
- }
+ {"ats": "ashby", "board": "bolna"},
+ {"ats": "ashby", "board": "smallest"},
+ {"ats": "ashby", "board": "sarvam"},
+ {"ats": "ashby", "board": "lyzr"},
+ {"ats": "ashby", "board": "ema"},
+ {"ats": "ashby", "board": "elevenlabs"},
+ {"ats": "ashby", "board": "cartesia"},
+ {"ats": "ashby", "board": "gigaml"},
+ {"ats": "ashby", "board": "deepgram"},
+ {"ats": "ashby", "board": "avoca"},
+ {"ats": "ashby", "board": "level-ai"},
+ {"ats": "lever", "board": "levelai"},
+ {"ats": "greenhouse", "board": "turing"},
+ {"ats": "greenhouse", "board": "observeai"},
+ {"ats": "greenhouse", "board": "truefoundry"},
+ {"ats": "greenhouse", "board": "inmobi"},
+ {"ats": "greenhouse", "board": "glance"},
+ {"ats": "greenhouse", "board": "twilio"},
+ {"ats": "greenhouse", "board": "gitlab"},
+ {"ats": "greenhouse", "board": "highradius"},
+ {"ats": "greenhouse", "board": "databricks"},
+ {"ats": "greenhouse", "board": "rubrik"},
+ {"ats": "greenhouse", "board": "zscaler"},
+ {"ats": "greenhouse", "board": "mongodb"},
+ {"ats": "lever", "board": "mindtickle"},
+ {"ats": "ashby", "board": "openai"}
 ]

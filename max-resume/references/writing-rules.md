@@ -19,7 +19,17 @@ Rules:
 
 ## Bullets
 
-Pattern: **verb + what + how + result.** Lead with the strongest part.
+Write the line the person would say to a colleague who asks "what did you do there?", then trim it. A reader should get it in one pass, without knowing the internal names.
+
+**Say what it does for someone, then the one choice that made it work, then the number.** Not every line needs all three. Put first whatever this job cares about most.
+
+| Tool list (don't) | Same fact, written for a reader |
+|---|---|
+| Built low-latency STT, LLM and TTS pipelines over WebRTC and Twilio, with a custom VAD model (sub-45 ms) for barge-in and 300–800 ms time-to-first-audio. | Callers can interrupt the agent mid-sentence: a custom voice activity model reacts in under 45 ms, and the first audio plays in 300–800 ms. |
+| Built a hybrid RAG pipeline (BGE and OpenAI embeddings, FAISS, dense plus BM25, cross-encoder reranking). | Combined keyword and vector search with a reranker, so agents answer from the client's own documents. |
+| Built production agents with validation retries, loop detection, circuit breakers and fallback routing, plus PII redaction. | Kept agents safe when a tool or model fails: they retry, stop loops and switch provider, and personal data is removed. |
+
+The right column is allowed only when each part is in the profile. "So that…" endings are claims too: if the profile doesn't say why, ask the person or leave the ending out. The same goes for cause: "raised throughput 35% **by** fine-tuning" is a new claim when the profile only lists both, so write "and" instead.
 
 - Good (engineering): "Cut checkout latency from 1.8 s to 600 ms by moving price lookups to a Redis cache."
 - Good (design): "Redesigned onboarding from 7 screens to 3 after 12 user interviews, raising week-1 activation from 31% to 44%."
@@ -33,12 +43,18 @@ Guidance:
 - Put tools in context ("A/B-tested pricing pages in Optimizely", "tool-calling agents for CRM actions"), not as a trailing list.
 - Past tense for past roles; present or past consistently for the current role.
 - No first person, no "I".
-- Two lines is the target, three is the ceiling.
+- 15 to 28 words is the target, 34 the ceiling. At most 2 tool names in a line; the rest go in Skills.
+- No brackets full of tools, no "plus…" or "as well as…" tail, no semicolon joining two achievements.
+- Don't open more than two lines with the same verb. "Built" eight times reads as a list, not a career.
+- Vary the shape: one line can lead with the result, one with the problem, one with the decision.
+- Expand an acronym unless the posting itself uses it.
+- Give the current job 4 to 6 lines, older or smaller work 1 or 2. Fewer, clearer lines beat covering everything.
+- Read the page aloud. If a line could sit on anyone's resume, or you run out of breath, rewrite it.
 
 ## Headline and summary
 
 - Headline: target role title + 2–4 specialties in the posting's language.
-- Summary: 2–3 lines, the three strongest proofs (scale, ownership, public work). No adjectives about character ("passionate", "hard-working", "results-driven").
+- Summary: two short sentences. First what the person builds that this employer needs, then the best proof. It must change for each job. No list of tools, no adjectives about character ("passionate", "hard-working", "results-driven").
 
 ## Skills
 

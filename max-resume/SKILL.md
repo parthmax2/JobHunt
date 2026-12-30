@@ -81,6 +81,7 @@ If the workspace exists, read `profile.json` and `tracker.csv` first and continu
 If `data/<person>/profile.json` exists beside this folder, that folder is the workspace: use it instead of `./career/`, and don't create a second profile. Keep its `jobSearch` section.
 - **Tracking:** use `python job-hunt/scripts/jh.py job <person> <job> <status>` instead of `tracker.py`, so the dashboard and Telegram bot stay correct. Only the person's word makes a job `applied`.
 - **Start from the queue:** jobs marked `wanted` are the ones the person asked to prepare.
+- **Filling the form:** run `python job-hunt/scripts/form_fill.py open <person> <link>`, exactly that, and pass on what it leaves. Don't drive the form with your own code or answer its questions for the person.
 - **Outreach:** job-hunt writes messages to people; `kit.md` here covers the form, the note and salary.
 
 ## Phase A: Build evidence
@@ -105,7 +106,7 @@ If `data/<person>/profile.json` exists beside this folder, that folder is the wo
 
 **8. Posting.** Fetch the link (or take pasted text) into `jobs/<company>-<role>/jd.md`: title, location/mode, years, pay, must-haves, nice-to-haves, how to apply, form fields. In `target.md`, list what they value in their own words and map each requirement to profile facts: strong / partial / gap. Save `keywords.txt` (one per line; `a|b` = either form counts). Gaps are reported, never invented over.
 
-**9. Tailor.** Copy the closest master and change emphasis: headline in the posting's language, reorder and reselect bullets, swap in the most relevant work, mirror terms the profile backs. Tailoring changes emphasis, never facts. Keep live demo links and the certifications that fit, and don't repeat one paragraph across notes to different companies.
+**9. Tailor.** Start from the closest master and **rewrite it for this reader**: headline in the posting's language, a new summary, the most relevant work first, and each kept bullet reworded so it opens with what this employer asked for. Moving the same sentences around is not tailoring. The facts stay exactly the same: same numbers, same ownership, nothing new. Follow `references/writing-rules.md`. Keep live demo links and the certifications that fit, and don't repeat one paragraph across notes to different companies.
 
 Choose the evidence before writing. In `target.md`:
 1. Name the company's main problem in one sentence, from the posting.
@@ -114,10 +115,13 @@ Choose the evidence before writing. In `target.md`:
 4. For each lead bullet, state the result and what it's compared with. If the profile has no comparison, ask; don't imply one.
 5. Name the likeliest reason for rejection (level, location, a missing skill) and answer it honestly on the page or in the note.
 6. Put experience above projects when it's relevant to the role, including long internships.
+7. For each kept bullet, note the posting's need it answers. No need, no bullet.
+
+With job-hunt, write the choices to `jobs/<company>-<role>/pick.json` and run `python job-hunt/scripts/resume.py <person> <pick.json>` (format at the top of that script). It builds the PDF and refuses a rewording that adds a number, tool or bigger claim. If it refuses, fix the line, don't work around it.
 
 **10. Audit and score loop.** On every draft:
 - claim audit: each sentence traces to a profile fact; numbers match exactly (watch drift such as "16"→"16+", "co-built"→"built", "pilot"→"launched"); nothing `pending`, `forbidden` or `conflict`;
-- `python scripts/check_resume.py resume.tex --keywords keywords.txt --forbid "<rules.forbiddenTerms>"`;
+- `python scripts/check_resume.py resume.tex --master <master.tex> --keywords keywords.txt --forbid "<rules.forbiddenTerms>"`. `NOT TAILORED` means go back to step 9; also fix dense lines and repeated openings;
 - `python scripts/build_pdf.py resume.tex --max-pages <setting>`, then look at the PDF;
 - interview test: the profile must answer the obvious follow-up to the 3 strongest claims;
 - score with `references/rubric.md` into `scorecard.md`.

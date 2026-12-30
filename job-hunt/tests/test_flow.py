@@ -346,6 +346,35 @@ class Flow(unittest.TestCase):
         self.assertEqual(s.load("one")["messages"], {})
         _, item = self.post(bad, a()); self.assertEqual(item["status"], "ready")                              # second try fixes it
 
+    def test_rewording_keeps_the_facts(self):
+        fact = "Co-built Echo, a voice platform on FastAPI and Redis serving 5,000+ users (about 100 concurrent) in a pilot; raised throughput by 35%."
+        for good in ("5,000+ users rely on Echo in its pilot, a voice platform co-built on FastAPI.", "Raised throughput by 35% on the pilot of Echo, co-built with two engineers."):
+            self.assertIsNone(resume.drift(good, fact), good)
+        for bad, why in (("Built Echo, a pilot voice platform for 5,000+ users.", "co-built"), ("Co-built Echo for 5,000+ users.", "pilot"), ("Co-built the Echo pilot for 6,000+ users.", "6,000"),
+                         ("Co-built the Echo pilot for 5,000 users.", "5,000"), ("Co-built the Echo pilot on Kubernetes.", "Kubernetes"), ("Led and co-built the Echo pilot.", "led"),
+                         ("Co-built the Echo pilot, which cut costs.", "cut"), ("Co-built the Echo pilot " + "very " * 40, "words")):
+            self.assertIn(why, resume.drift(bad, fact) or "", bad)
+        self.assertIsNone(resume.drift("Acts in CRMs.", "Agents for CRM actions."))
+        self.assertIsNone(resume.drift("Runs STT and VAD locally.", "Ran speech-to-text and voice activity detection locally."))
+
+    def test_tailored_wording_in_shared_post(self):
+        from pypdf import PdfReader
+        r = lambda text, summary="": self.answer(resume={"headline": "AI Engineer", "summary": summary, "facts": ["p0.0", "p0.1", "p0.2"], "skills": ["Python"], "wording": [{"id": "p0.0", "text": text}]})
+        _, item = self.post(r("Checked by 204 tests, fact 0 stays true.", "Builds tested tools.")); self.assertEqual(item["status"], "ready", item)
+        text = PdfReader(FILES[-1]).pages[0].extract_text(); self.assertIn("Checked by 204 tests", text); self.assertIn("Builds tested tools", text); self.assertNotIn("Fact 0 with", text)
+        bad = r("Fact 0 with 900 tests on Kafka.", "Runs 900 servers."); _, item = self.post(bad, bad, who="two"); self.assertEqual(item["status"], "ready", item)       # falls back to the profile's words
+        text = PdfReader(FILES[-1]).pages[0].extract_text(); self.assertIn("Fact 0 with 204 tests", text); self.assertNotIn("900", text)
+
+    def test_checker_spots_an_untailored_resume(self):
+        import subprocess
+        d = Path(TMP) / "check"; d.mkdir(exist_ok=True)
+        tex = lambda *b: "\\begin{document}\\begin{itemize}" + "".join("\\item " + x + "\n" for x in b) + "\\end{itemize}\\end{document}"
+        (d / "m.tex").write_text(tex("Built A (x, y, z).", "Built B.", "Built C.")); (d / "same.tex").write_text(tex("Built C.", "Built \\textbf{B}.", "Built A (x, y, z).")); (d / "new.tex").write_text(tex("Shipped A to 96\\% of users on Kafka.", "Cut B.", "Built C."))
+        run = lambda f: subprocess.run([sys.executable, str(Path(resume.BASE) / "max-resume/scripts/check_resume.py"), str(d / f), "--master", str(d / "m.tex")], capture_output=True, text=True)
+        a = run("same.tex"); self.assertEqual(a.returncode, 1); [self.assertIn(w, a.stdout) for w in ("NOT TAILORED", "dense bullets", "built x3")]
+        (d / "k.txt").write_text("Kafka"); k = subprocess.run([sys.executable, str(Path(resume.BASE) / "max-resume/scripts/check_resume.py"), str(d / "new.tex"), "--keywords", str(d / "k.txt")], capture_output=True, text=True); self.assertIn("coverage: 100%", k.stdout)     # words after a % sign count
+        b = run("new.tex"); self.assertEqual(b.returncode, 0, b.stdout); self.assertNotIn("NOT TAILORED", b.stdout)
+
     def test_skip_and_pass_on(self):
         iid, item = self.post(self.answer(verdict="skip", better_for_other=True)); self.assertEqual(item["status"], "rejected")
         self.press(self.buttons()["➡️ Try for Two"]); self.assertEqual(len(s.inbox("two")), 1); self.assertEqual(s.load("one")["messages"], {})
@@ -512,6 +541,61 @@ class Flow(unittest.TestCase):
             self.assertIn("Why us?", left); self.assertIn("Gender", left); self.assertFalse(page.get_by_label("I agree").is_checked()); self.assertIsNone(page.evaluate("window.sent || null")); br.close()
         form_fill.forget("one", "work mode"); self.assertEqual(len(form_fill.saved("one")), 2)
 
+    def test_bot_understands_the_person(self):
+        iid, item = self.post(self.answer(verdict="skip", reason="They want people in Mumbai."), text="AI Engineer Intern at Co, Mumbai only. Apply: jobs@co.example, thank you all."); self.assertEqual(item["status"], "rejected")
+        self.assertIn("📄 Prepare it anyway", self.buttons()); self.write("any update?"); self.assertIn("was not a match", SAID[-1]["text"])
+        self.write("thanks"); self.assertIn("/today", SAID[-1]["text"]); SAID.clear()
+        self.write("No worries ready to relocating Mumbai"); self.assertIn("again, knowing this", SAID[-1]["text"]); self.assertNotIn("relocate", s.profile("one")["jobSearch"])   # nothing is saved until they confirm
+        self.press(self.buttons()["✅ Yes, prepare it"]); self.assertIn("relocating Mumbai", s.profile("one")["jobSearch"]["relocate"])
+        self.write("Whats the update"); self.assertIn("next in line", SAID[-1]["text"]); self.write("/today"); self.assertIn("1 post is being prepared", SAID[-1]["text"]); self.assertIn("Claude or Codex", SAID[-1]["text"])
+        asked = []
+        with mock.patch.object(worker, "ask", side_effect=lambda q, i: asked.append(q) or self.answer(verdict="skip")): worker.run("one", iid)
+        self.assertEqual(s.inbox("one")[iid]["status"], "ready"); self.assertIn("PERSON SAYS\nApply anyway. No worries", asked[0])                 # their decision wins
+        self.write("I am not able to relocate"); self.assertIn("didn't understand", SAID[-1]["text"])
+        self.assertIsNone(bot.connect(9, "guess")); self.write("/start", 9); self.assertIn("isn't connected yet", SAID[-1]["text"])
+        s.write_json(s.PRIVATE / "config.json", {**s.config(), "link": {"code": "abc", "person": "two", "until": s.stamp(s.now() - timedelta(minutes=1))}}); self.assertIsNone(bot.connect(9, "abc"))      # too late
+
+    def test_job_scan_fits_each_person(self):
+        import boards
+        at = lambda d: s.stamp(s.now() - timedelta(days=d)); p = s.profile("one"); p["jobSearch"] = {"targetRoles": ["AI Engineer Intern"], "locations": ["Pune"]}; s.write_json(s.DATA / "one" / "profile.json", p)
+        p = s.profile("two"); p["jobSearch"] = {"targetRoles": ["Data Analyst Engineer"], "locations": ["Pune"], "relocate": "yes"}; s.write_json(s.DATA / "two" / "profile.json", p); s.add_dnc("company", "Badco", "x")
+        board = [("1", "AI Engineer", "Pune", at(90), "https://x/1", ""), ("2", "AI Engineer", "Mumbai", at(1), "https://x/2", ""), ("3", "Senior AI Engineer", "Pune", at(1), "https://x/3", ""), ("4", "AI Engineer", "Berlin", at(1), "https://x/4", ""),
+                 ("5", "Data Engineer", "Pune", at(1), "https://x/5", ""), ("6", "AI Engineer", "Pune", at(400), "https://x/6", "")]
+        feed = [("a", "AI Intern", "Remote, India", at(2), "https://h/a", "", "Farco", ""), ("b", "AI Engineer", "Remote, India", at(2), "https://h/b", "", "Badco", ""), ("c", "ML Engineer", "Remote, India", at(60), "https://h/c", "", "Oldco", "")]
+        with mock.patch.object(boards, "fetch", lambda b: (b, board)), mock.patch.object(boards, "himalayas", lambda q, c: feed if c else "HTTPError"):
+            s.write_json(s.DATA / "boards.json", [{"ats": "lever", "board": "co"}]); new, counts, bad = boards.scan()
+            self.assertEqual([j["url"] for j in new["one"]], ["https://h/a", "https://x/1"]); self.assertEqual((counts["one"]["another city"], counts["one"]["too senior"], counts["one"]["outside India"], counts["one"]["blocked company"], counts["one"]["too old"]), (1, 1, 1, 1, 2))
+            self.assertIn("https://x/5", [j["url"] for j in new["two"]]); self.assertTrue(bad); self.assertEqual(boards.scan()[0]["one"], [])        # each job once
+
+    def test_every_kind_of_form_control(self):
+        from playwright.sync_api import sync_playwright
+        p = s.profile("one"); p.update(location="Pune, India", contact={"email": "one@me.example", "phone": "+91 9000000000", "github": "https://github.com/one-x"}, jobSearch={"currentCity": "Pune"}); s.write_json(s.DATA / "one" / "profile.json", p)
+        form_fill.remember("one", {"Can you relocate?": "Yes", "Do you need a visa?": "No", "Notice?": "Now"}); pdf = Path(TMP) / "k.pdf"; pdf.write_bytes(b"%PDF-1.4")
+        opts = "<div id=o hidden><div role=option onclick=\"c.value=this.innerText;o.hidden=1;c.setAttribute('aria-expanded','false')\">India +91</div><div role=option>Indonesia +62</div></div>"
+        cases = [  # html, filled, left, what the page must hold
+            ("<label>Legal Name<input id=x></label>", 1, [], "One Test"), ("<label>First<input id=x></label>", 1, [], "One"), ("<label>Github profile<textarea id=x></textarea></label>", 1, [], "https://github.com/one-x"),
+            ("<label>How do you pronounce your name?<input id=x></label>", 0, ["How do you pronounce your name?"], ""), ("<label>Home City<input id=x></label>", 0, ["Home City"], ""), ("<label>Do you have a GitHub account?<input id=x></label>", 0, ["Do you have a GitHub account?"], ""),
+            ("<label>City<input id=x></label>", 1, [], "Pune"), ("<label>Current location<input id=x></label>", 1, [], "Pune, India"), ("<label>Country<select id=x><option>Pick<option>India (+91)</select></label>", 1, [], "India (+91)"),
+            ("<div><p>Can you relocate?</p><label><input type=radio name=r value=y id=x>Yes</label><label><input type=radio name=r>No</label></div>", 1, [], "true"),
+            ("<div><p>Can you start?</p><label><input type=radio name=r id=x>Yes</label><label><input type=radio name=r>No</label></div>", 0, ["Can you start?"], "false"),
+            ("<div><label>Do you need a visa?</label><div><button type=button>Yes</button><button type=button id=x onclick=\"this.innerText='No!'\">No</button></div></div>", 1, [], "No!"),
+            ("<div><label>Do you need a visa?</label><div><button>Yes</button><button id=x>No</button></div></div>", 0, ["Do you need a visa?"], "No"),                    # would submit the form
+            ("<div><p>Which languages?</p><label><input type=checkbox name=l id=x>Hindi</label><label><input type=checkbox name=l>Tamil</label></div>", 0, ["Which languages?"], "false"),
+            ("<label>I agree *<input type=checkbox id=x required></label>", 0, ["Tick yourself: I agree"], "false"), ("<label>News<input type=checkbox id=x></label>", 0, [], "false"),
+            ("<label for=c>Country</label><input id=c role=combobox aria-haspopup=listbox oninput='o.hidden=0'>" + opts, 1, [], "India +91"), ("<label for=c>City</label><input id=c role=combobox oninput='o.hidden=0'>" + opts, 0, ["City"], ""),
+            ("<span id=l>Visa type</span><div id=x role=combobox tabindex=0 aria-labelledby=l>Select</div>", 0, ["Visa type"], "Select"), ("<p>About you</p><div id=x contenteditable=true style='min-height:20px'></div>", 0, ["About you"], ""),
+            ("<div style='position:absolute;left:-999px'><label>Email<input id=x></label></div>", 0, [], ""), ("<label>Email (leave blank)<input id=x></label>", 0, [], ""),
+            ("<div id=h></div><script>h.attachShadow({mode:'open'}).innerHTML='<label>Email<input id=x></label>'</script>", 1, [], "one@me.example"),
+            ("<label>R\u00e9sum\u00e9<input id=x type=file></label>", 1, [], "k.pdf"), ("<div><label>Photo<input id=x type=file></label><label>Resume<input type=file></label></div>", 1, ["Photo  x Photo"], "")]
+        value = "() => { const r = document.getElementById('h')?.shadowRoot || document, e = r.querySelector('#x,#c'); return e.type === 'file' ? e.files[0]?.name || '' : ['radio', 'checkbox'].includes(e.type) ? String(e.checked) : e.tagName === 'BUTTON' ? e.innerText : e.value ?? e.innerText }"
+        with sync_playwright() as pw:
+            br = pw.chromium.launch(); page = br.new_page()
+            for html, n, left, want in cases:
+                page.set_content(f"<form onsubmit='window.sent=1;return false'><input aria-label=Zz value=z>{html}<button>Submit</button></form>"); ours = {}
+                got = form_fill.step(page, "one", pdf, ours); self.assertEqual((len(got[0]), got[1], page.evaluate(value), page.evaluate("window.sent || 0")), (n, left, want, 0), html)
+                self.assertEqual(form_fill.step(page, "one", pdf, ours)[0], [], html)                      # nothing is done twice
+            br.close()
+
     def test_tell_claude_is_never_part_of_a_message(self):
         (req, _), cid = self.ask(); before = s.load("one")["messages"]
         dashboard.act("one", "tell", cid, None, "LinkedIn profile not found"); self.assertEqual(s.load("one")["messages"], before)
@@ -621,15 +705,18 @@ class Flow(unittest.TestCase):
     def test_setup_adds_a_person_and_never_prints_the_password(self):
         import contextlib, io, setup
         before = s.read_json(s.PRIVATE / "config.json", {})
-        typed = iter(["Nila Rao", "nila@example.com", "", "", "", "Pune", "AI Engineer, Voice AI", "Pune, Remote", "15 days", "9 LPA", "Oldco", "123456789"])
+        typed = iter(["Nila Rao", "nila@example.com", "", "", "", "Pune", "AI Engineer, Voice AI", "Pune, Remote", "15 days", "9 LPA", "Oldco", "send@example.com"])
         out = io.StringIO()
         try:
-            with mock.patch("builtins.input", lambda q: next(typed)), mock.patch.object(setup.getpass, "getpass", lambda q: "1:" + "a" * 35 if "token" in q else "abcd efgh"), \
+            with mock.patch("builtins.input", lambda q: next(typed)), mock.patch.object(setup.getpass, "getpass", lambda q: "1:" + "a" * 35 if "token" in q else "abcd efgh abcd efgh"), \
+                 mock.patch.object(setup.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b'{"result": {"username": "my_bot"}}')), mock.patch.object(setup.run, "background", lambda: "Dashboard: x"), \
+                 mock.patch.object(setup.time, "sleep", lambda n: bot.on_text(77, "/start " + s.config()["link"]["code"]) if s.config().get("link") else None), \
                  mock.patch.object(setup.smtplib, "SMTP_SSL"), contextlib.redirect_stdout(out):
                 setup.person("nila")
             p, me = s.profile("nila"), s.config()["people"]["nila"]
             self.assertEqual((p["name"], p["jobSearch"]["targetRoles"], p["experience"]), ("Nila Rao", ["AI Engineer", "Voice AI"], []))
-            self.assertEqual((me["telegram_id"], me["email"]["app_password"]), ("123456789", "abcdefgh"))
+            self.assertEqual((me["telegram_id"], me["email"]["app_password"], me["email"]["address"]), ("77", "abcdefghabcdefgh", "send@example.com"))
+            self.assertIn("https://t.me/my_bot?start=", out.getvalue()); self.assertNotIn("link", s.config())         # the code works once
             self.assertEqual({k: v for k, v in s.config()["people"].items() if k != "nila"}, before.get("people", {}))
             self.assertTrue(any(e["value"] == "Oldco" for e in s.dnc()))
             self.assertNotIn("abcd", out.getvalue())

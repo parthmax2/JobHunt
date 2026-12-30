@@ -1,5 +1,9 @@
-"""One-page resume PDF made only from facts in profile.json. The AI picks fact ids; it never writes resume text."""
-import importlib.util, re, shutil, subprocess, sys
+"""One-page resume PDF made only from facts in profile.json.
+  python resume.py asha                  the main resume, worded by data/asha/master.json (same format) when it exists
+  python resume.py asha <pick.json>      a resume for one job, saved beside pick.json
+pick.json: {"headline": "", "summary": "", "facts": ["e0.1"], "skills": [""], "wording": [{"id": "e0.1", "text": "the same fact, said for this job"}]}
+The AI may reword a fact for a job, but drift() refuses new numbers, new tools, bigger claims and lost limits."""
+import importlib.util, json, re, shutil, subprocess, sys
 from pathlib import Path
 import store as s
 
@@ -30,6 +34,78 @@ def headlines(p):
     return list(dict.fromkeys([p.get("headline", ""), *(r for r in p.get("jobSearch", {}).get("targetRoles", []) if "intern" not in r.lower())]))
 
 
+ALIAS = {"stt": "speech-to-text", "tts": "text-to-speech", "vad": "voice activity detection", "llms": "llm", "apis": "api"}
+BIGGER = ("led", "owned", "architected", "launched", "solely", "founded", "managed", "headed", "spearheaded", "pioneered")      # more ownership than the fact states
+RESULT = r"\b(cut|cutting|reduc\w+|improv\w+|increas\w+|rais(?:ed|ing)|boost\w*|doubl\w+|tripl\w+|halv\w+|sav(?:ed|ing)|faster|fewer|revenue|customers?|clients?|award\w*|first|best|only|every|all|never|zero)\b"
+LIMITS = ("co-built", "co-led", "team", "pilot", "prototype", "simulated", "unofficial", "hackathon")
+LONGEST = 34
+
+
+def words(t):
+    return re.findall(r"[a-z0-9]+", str(t).lower())
+
+
+def figures(t):
+    """Numbers with what surrounds them: '2,700+' and '~135' are not '2,700' and '135'."""
+    return set(re.findall(r"~?\d[\d,.]*(?<![,.])[+%]?", str(t).replace("\u2013", "-")))
+
+
+def terms(t):
+    """Names of tools, products and companies: capitals or digits anywhere but the first word of a sentence."""
+    out = set()
+    for part in re.split(r"(?<=[.:;!?])\s+", str(t)):
+        for i, w in enumerate(re.findall(r"[A-Za-z0-9][\w+#.-]*", part)):
+            w = w.rstrip(".-")
+            if re.search(r"[A-Z]", w[1:]) or i and re.search(r"[A-Z]", w):
+                out.add(w)
+    return out
+
+
+def drift(text, fact, around="", longest=LONGEST):
+    """Why a reworded line says more than its fact, or None. around: names the line may use, such as the project's."""
+    low, base = text.lower(), (fact + " " + around).lower()
+    known = set(words(base)) | {k for k, v in ALIAS.items() if v in base} | {w for k, v in ALIAS.items() if k in words(base) for w in words(v)}
+    if len(text.split()) > longest:
+        return f"it is over {longest} words"
+    if figures(text) - figures(fact + " " + around):
+        return f"numbers not in the fact: {sorted(figures(text) - figures(fact + ' ' + around))}"
+    new = sorted(w for w in terms(text) if not all(x in known or x.removesuffix("s") in known for x in words(w)))
+    if new:
+        return f"names not in the fact: {new}"
+    more = sorted({w for w in BIGGER if w in words(low) and w not in words(base)} | {w for w in re.findall(RESULT, low) if w not in words(base)})
+    if more:
+        return f"claims not in the fact: {more}"
+    lost = [w for w in LIMITS if w in fact.lower() and w not in low and not (w in ("co-built", "co-led", "team") and re.search(r"\bco-|\bteam|\bwith (two|three|four|colleagues)", low))]
+    return f"it must keep: {lost}" if lost else None
+
+
+def reworded(pick):
+    return {x["id"]: " ".join(x["text"].split()) for x in pick.get("wording") or [] if x["text"].strip()}
+
+
+def wording_problems(p, pick):
+    """id -> what is wrong, for each reworded fact and the summary."""
+    have, out = facts(p), {}
+    for i, text in reworded(pick).items():
+        if i not in have:
+            out[i] = "not a fact id"
+            continue
+        row = None if i[0] == "a" else p["experience" if i[0] == "e" else "projects"][int(i[1:].split(".")[0])]
+        bad = drift(text, have[i], " ".join(str(row.get(k) or "") for k in ("name", "tagline", "title", "company")) if row else "")
+        if bad:
+            out[i] = bad
+    if (pick.get("summary") or "").strip():
+        every = json.dumps([list(have.values()), p.get("summary"), p.get("headline"), headlines(p), skills(p), p.get("education"), [{k: x.get(k) for k in ("title", "company", "name", "tagline")}
+                            for x in p.get("experience", []) + p.get("projects", [])]], ensure_ascii=False)
+        bad, low = drift(pick["summary"], every, longest=50), pick["summary"].lower()
+        if bad and bad.startswith("it must keep"):               # limits belong to single facts: apply those whose own numbers are used
+            bad = next((f"it must keep: {w}" for f in have.values() for w in LIMITS if w in f.lower() and w not in low and not (w == "team" and "co-" in low)
+                        and figures(pick["summary"]) & figures(f) - figures(" ".join(x for x in have.values() if x != f))), None)
+        if bad:
+            out["summary"] = bad
+    return out
+
+
 def check(p, pick):
     bad = [x for x in pick["facts"] if x not in facts(p)] + [x for x in pick["skills"] if x not in skills(p)]
     if bad:
@@ -38,6 +114,9 @@ def check(p, pick):
         raise s.Refused(f"resume headline must be one of {headlines(p)}")
     if len(set(pick["facts"])) < 3:
         raise s.Refused("resume needs at least 3 facts")
+    bad = wording_problems(p, pick)
+    if bad:
+        raise s.Refused("reworded lines say more than the profile: " + "; ".join(f"{k}: {v}" for k, v in bad.items()))
 
 
 def master(p):
@@ -60,8 +139,8 @@ def tex(v):
     return "".join(table.get(c, c) for c in str(v)).replace(" | ", r" \textbar{} ")
 
 
-def strong(f):
-    out = tex(f["text"])
+def strong(f, text=None):
+    out = tex(text or f["text"])
     for phrase in f.get("bold", []):
         out = out.replace(tex(phrase), r"\textbf{" + tex(phrase) + "}", 1)
     return out
@@ -82,10 +161,10 @@ def source(p, pick, chosen):
     """The whole .tex file: max-resume's preamble (the look) plus this person's chosen facts."""
     rows = {**{f"e{i}": x["highlights"] for i, x in enumerate(p.get("experience", []))},
             **{f"p{i}": x["highlights"] for i, x in enumerate(p.get("projects", []))}, "a": p.get("achievements", [])}
-    c = p["contact"]
+    c, said = p["contact"], reworded(pick)
 
     def bullets(tag):
-        got = [strong(rows[tag][int(x.split(".")[1])]) for x in chosen if x.split(".")[0] == tag]
+        got = [strong(rows[tag][int(x.split(".")[1])], said.get(x)) for x in chosen if x.split(".")[0] == tag]
         return "\\begin{itemize}\n" + "".join(f"    \\item {x}\n" for x in got) + "\\end{itemize}\n\\vspace{2pt}\n" if got else "\\vspace{2pt}\n"
 
     def heading(a, b, right):
@@ -96,7 +175,7 @@ def source(p, pick, chosen):
     line += [link("tel:" + c["phone"].replace(" ", ""), c["phone"])] if c.get("phone") else []
     line += [link("mailto:" + c["email"], c["email"])] if c.get("email") else []
     out += ["    " + r" \sep ".join(line) + r"\\[1.5pt]", "    " + r" \sep ".join(link(c[k]) for k in ("linkedin", "github", "huggingface", "website") if c.get(k)),
-            r"\end{center}", r"\vspace{-9pt}", "", r"\section{Summary}", tex(p.get("summary") or p["jobSearch"]["pitch"]), "", r"\section{Experience}"]
+            r"\end{center}", r"\vspace{-9pt}", "", r"\section{Summary}", tex((pick.get("summary") or "").strip() or p.get("summary") or p["jobSearch"]["pitch"]), "", r"\section{Experience}"]
     for i, x in enumerate(p.get("experience", [])):
         title = x["title"] + (" (contract)" if x.get("employmentType") == "contract" and "Assistant" not in x["title"] else "")
         firm = tex(x["company"] + (f' (formerly {x["formerName"]})' if x.get("formerName") else ""))
@@ -214,10 +293,17 @@ def build(person, pick, folder):
     return pdf.relative_to(s.ROOT).as_posix()
 
 
-if __name__ == "__main__":                        # python resume.py asha  ->  resumes/<Name>-Master-v2.tex and .pdf
+if __name__ == "__main__":
     try:
-        who = s.profile(sys.argv[1])
+        who = s.profile(s.check_person(sys.argv[1])) if len(sys.argv) in (2, 3) else sys.exit(__doc__)
+        if len(sys.argv) == 3:
+            plan = Path(sys.argv[2])
+            choice = {"summary": "", "wording": [], **json.loads(plan.read_text(encoding="utf-8"))}
+            target = plan.resolve().parent / (re.sub(r"[^A-Za-z]+", "-", who["name"]).strip("-") + "-Resume.pdf")
+            print(target, "| left out to fit:", write(who, choice, target) or "nothing", "| reworded", len(set(reworded(choice)) & set(choice["facts"])), "of", len(choice["facts"]), "lines")
+            sys.exit()
         target = s.ROOT / "resumes" / (who["name"].replace(" ", "-") + "-Master-v2.pdf")
-        print(target, "| left out to fit:", write(who, master(who), target) or "nothing")
+        plan = s.read_json(s.DATA / sys.argv[1] / "master.json", {})
+        print(target, "| left out to fit:", write(who, {**master(who), **plan}, target) or "nothing", "| reworded", len(reworded(plan)), "lines")
     except s.Refused as e:
         sys.exit(f"REFUSED: {e}")

@@ -3,6 +3,7 @@
 Two skills live in this folder. Read the matching file before starting:
 - Job search, companies, outreach, follow-ups, replies, "what should I do today": `job-hunt/SKILL.md`
 - Resumes and applications: `max-resume/SKILL.md` (this copy, not an installed one). Workspace: `data/<person>/`
+- Fill a job form: run exactly `python job-hunt/scripts/form_fill.py open <person> <link>` and tell the person what it says is left. Never write your own browser code for this, and never answer the leftover questions for them.
 
 People are the folders in `data/`. If it's unclear who a request is for, ask. New person: `python job-hunt/scripts/setup.py new <name> "<Full Name>"`. Telegram and Gmail: they run `setup.py person <name>` in their own terminal.
 Before the first task in a chat, run `python job-hunt/scripts/setup.py` and fix what is missing with `setup.py install`. Never replace a missing part with your own script or design.

@@ -20,6 +20,7 @@ Start at 30.
 - Nice-to-haves matched where truthful: up to 5.
 - Headline and summary speak the target's language (role title, domain, what they value): up to 5.
 - Ordering reflects target priorities (most relevant role and bullets first): up to 3.
+- `check_resume.py --master` says `NOT TAILORED`: **blocking** for a job resume.
 
 For a general resume with no single posting, score against the role family's common requirements (use 2–3 representative postings if available).
 
@@ -33,7 +34,7 @@ For a general resume with no single posting, score against the role family's com
 ## 4. Clarity and format: 15 points
 
 - Fits the page limit without a font below 10pt or cramped margins: 4.
-- Bullets 1–2 lines, one idea each, strong specific verbs: 4.
+- Bullets 1–2 lines, one idea each, plain on first read, no tool lists, no verb opening more than two of them: 4.
 - No filler ("responsible for", "worked on", "various", "etc."), no first person: 3.
 - Consistent dates, tense (past for past roles), punctuation, alignment: 2.
 - Scannable in 10 seconds: name, title, contact, most recent role, 2–3 standout numbers visible without reading closely: 2.
