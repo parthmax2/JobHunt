@@ -17,4 +17,4 @@ Helps an AI engineer get noticed by the right people. AI does the research and w
 
 Your profile, messages, answers and passwords stay in `data/` and `private/`. To give the skill to someone, run `python job-hunt/scripts/setup.py share`: it makes a clean zip without them.
 
-To start, run `python job-hunt/scripts/setup.py`: it shows what is ready and the next step. Details: [SETUP.md](SETUP.md). For the full rules, see [SKILL.md](SKILL.md).
+To start, run `python job-hunt/scripts/setup.py install`, then `python job-hunt/scripts/setup.py`: it shows what is ready and the next step. Details: [SETUP.md](SETUP.md). For the full rules, see [SKILL.md](SKILL.md).

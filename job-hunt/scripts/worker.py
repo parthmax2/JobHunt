@@ -47,6 +47,13 @@ def codex():
     return exe
 
 
+def signed_in():
+    try:
+        return subprocess.run([codex(), "login", "status"], stdin=subprocess.DEVNULL, capture_output=True, timeout=20).returncode == 0
+    except (s.Refused, OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def ask(prompt, images):
     """Run Codex in an empty folder with file, shell and app access turned off."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -143,6 +150,7 @@ def run(person, iid):
     images = [s.DATA / person / "inbox" / x for x in item.get("images", [])]
     prompt, problem = PROMPT + brief(person) + f"\n<<<POST\n{item.get('text', '')[:12000]}\nPOST>>>\n", ""
     try:
+        resume.need()                                    # before Codex is used, not after
         for attempt in (1, 2):
             a = ask(prompt + (f"\nYour last answer was refused: {problem}. Fix that." if problem else ""), images)
             info = {"company": a["company"]["name"], "title": a["role"]["title"], "reason": a["reason"], "fit": a["fit"],

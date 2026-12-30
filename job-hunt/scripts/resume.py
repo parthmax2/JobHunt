@@ -1,9 +1,9 @@
 """One-page resume PDF made only from facts in profile.json. The AI picks fact ids; it never writes resume text."""
-import re, shutil, subprocess, sys
+import importlib.util, re, shutil, subprocess, sys
 from pathlib import Path
 import store as s
 
-BASE = Path(__file__).resolve().parents[2]
+BASE = next((p for p in (s.CODE, s.ROOT) if (p / "max-resume/assets/resume_template.tex").is_file()), s.CODE)
 
 OK = ("verified", "stated")
 
@@ -14,7 +14,7 @@ def facts(p):
     for tag, rows in (("e", p.get("experience", [])), ("p", p.get("projects", []))):
         for i, row in enumerate(rows):
             for k, f in enumerate(row.get("highlights", [])):
-                if f.get("status") in OK:
+                if f.get("status") in OK and f.get("scope") != "unknown":        # not until they say what their part was
                     out[f"{tag}{i}.{k}"] = f["text"]
     for k, f in enumerate(p.get("achievements", [])):
         if f.get("status") in OK:
@@ -124,24 +124,54 @@ def source(p, pick, chosen):
     return look.strip() + "\n\n" + "\n".join(out) + "\n\n" + r"\end{document}" + "\n"
 
 
+def compiler():
+    return next((str(x) for x in [*(p / "tools/tectonic" / n for p in (s.CODE, s.ROOT) for n in ("tectonic.exe", "tectonic")), shutil.which("tectonic")] if x and Path(x).is_file()), None)
+
+
+def pdf_reader():
+    return importlib.util.find_spec("pypdf") is not None
+
+
+def need():
+    """Stop early, with the fix, when something a resume needs is not installed."""
+    if not pdf_reader():
+        raise s.Refused("the Python package pypdf is missing. Run: python -m pip install pypdf   (or python job-hunt/scripts/setup.py install)")
+
+
+def backup(path):
+    """The same design without LaTeX, drawn by max-resume/scripts/backup_pdf.py."""
+    folder = str(BASE / "max-resume/scripts")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    import backup_pdf
+    try:
+        backup_pdf.draw(path)
+    except (backup_pdf.CannotDraw, OSError) as e:
+        raise s.Refused(f"the resume could not be drawn: {e}")
+
+
 def compile_tex(path):
-    """Offline when possible; the first ever run downloads LaTeX packages. --untrusted turns off shell commands."""
-    exe = next((str(x) for x in [BASE / "tools/tectonic/tectonic.exe", shutil.which("tectonic")] if x and Path(x).is_file()), None)
+    """LaTeX when it is installed and works, otherwise the built-in way. --untrusted turns off shell commands."""
+    exe = compiler()
     if not exe:
-        raise s.Refused("the LaTeX compiler is missing (tools/tectonic/tectonic.exe); see SETUP.md")
-    for extra in (["--only-cached"], []):
+        return backup(path)
+    for extra in (["--only-cached"], []):                # offline when possible; the first ever run downloads LaTeX packages
         r = subprocess.run([exe, "-X", "compile", "--untrusted", *extra, str(path)], capture_output=True, timeout=150)
         log = r.stderr.decode("utf-8", "replace")
         if r.returncode == 0:
             break
     else:
-        raise s.Refused("LaTeX failed: " + "; ".join(x for x in log.splitlines() if x.startswith("error"))[:300])
+        try:
+            return backup(path)
+        except s.Refused:
+            raise s.Refused("LaTeX failed: " + "; ".join(x for x in log.splitlines() if x.startswith("error"))[:300])
     if "could not represent" in log.lower():
         raise s.Refused("the resume has a character the font cannot print")
 
 
 def write(p, pick, pdf):
     """Make pdf (and its .tex) on one page. Drops facts from the end until it fits; returns what was dropped."""
+    need()
     from pypdf import PdfReader
     check(p, pick)
     chosen, dropped, path = list(dict.fromkeys(pick["facts"])), [], pdf.with_suffix(".tex")
@@ -162,6 +192,7 @@ def write(p, pick, pdf):
 
 def letter(p, text, pdf):
     """A one-page cover letter in the same style as the resume."""
+    need()
     from pypdf import PdfReader
     c = p["contact"]
     paragraphs = "\n\n\\vspace{6pt}\n".join(r"\noindent " + tex(" ".join(x.split())) for x in re.split(r"\n\s*\n", text.strip()))
@@ -184,6 +215,9 @@ def build(person, pick, folder):
 
 
 if __name__ == "__main__":                        # python resume.py asha  ->  resumes/<Name>-Master-v2.tex and .pdf
-    who = s.profile(sys.argv[1])
-    target = s.ROOT / "resumes" / (who["name"].replace(" ", "-") + "-Master-v2.pdf")
-    print(target, "| left out to fit:", write(who, master(who), target) or "nothing")
+    try:
+        who = s.profile(sys.argv[1])
+        target = s.ROOT / "resumes" / (who["name"].replace(" ", "-") + "-Master-v2.pdf")
+        print(target, "| left out to fit:", write(who, master(who), target) or "nothing")
+    except s.Refused as e:
+        sys.exit(f"REFUSED: {e}")

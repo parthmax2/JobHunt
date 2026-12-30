@@ -3,10 +3,11 @@
 You need Windows, Python 3.12 or newer, and Chrome. In a terminal opened in this folder's parent (the one with `AGENTS.md`):
 
 ```
+python job-hunt/scripts/setup.py install          gets pypdf and the resume compiler
 python job-hunt/scripts/setup.py                  what is ready, and the next step for what isn't
 python job-hunt/scripts/setup.py person asha      add a person: asks for links, Telegram and Gmail
 python job-hunt/scripts/setup.py autostart on     start the bot and dashboard at every login
-python job-hunt/scripts/run.py                    start them now
+python job-hunt/scripts/run.py start              start them now and print the dashboard link
 ```
 
 Then give Claude or Codex your resume and say: "use max-resume to build the profile for asha from my resume". Messages and resumes use only facts from that profile.
@@ -31,7 +32,7 @@ After you approve, **Open on computer & copy** opens the profile and copies the 
 `private/chrome` holds your LinkedIn login. Never share or upload it.
 
 ## Resume compiler
-Resumes are LaTeX, compiled by `tools/tectonic/tectonic.exe`. If that folder is missing, download the Windows zip from https://github.com/tectonic-typesetting/tectonic/releases and put `tectonic.exe` there. The look lives in `max-resume/assets/resume_template.tex`. Rebuild a master with `python job-hunt/scripts/resume.py <person>`.
+`python job-hunt/scripts/setup.py install` gets everything. Without the compiler, a built-in maker draws the same design. By hand: `python -m pip install pypdf`, then put `tectonic.exe` from https://github.com/tectonic-typesetting/tectonic/releases in `tools/tectonic/`. The look lives in `max-resume/assets/resume_template.tex`. Rebuild a master with `python job-hunt/scripts/resume.py <person>`.
 
 ## Form filler
 `pip install playwright`, then `python -m playwright install chromium`.
@@ -48,4 +49,4 @@ Resumes are LaTeX, compiled by `tools/tectonic/tectonic.exe`. If that folder is 
 - Start at login: `setup.py autostart on`, or `off`.
 - Give the skill to someone: `setup.py share` makes a zip in `share/` without your data, passwords or resumes. It refuses if it finds a name, contact or private term from your files.
 - Job form: press **Fill the form** on a job in the dashboard, or run `python job-hunt/scripts/form_fill.py asha "https://job-link"`. It fills what it knows and remembers what you type. You check and submit.
-- Tests: `python job-hunt/tests/test_flow.py`. They need the resume compiler.
+- Tests: `python job-hunt/tests/test_flow.py`. They need pypdf and the form filler.

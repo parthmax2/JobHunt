@@ -327,6 +327,16 @@ class Flow(unittest.TestCase):
         self.post(self.answer()); self.press(self.buttons()["✅ Approve & send"]); Path(FILES[0]).write_bytes(b"other")
         bot.tick("one", 1); self.assertEqual(OUT, [])
 
+    def test_missing_package_is_explained_before_codex_is_used(self):
+        with mock.patch.object(resume, "pdf_reader", lambda: False):
+            _, item = self.post()                                # no answers ready, so calling Codex would give a different error
+        self.assertEqual(item["status"], "failed"); self.assertIn("pip install pypdf", item["error"])
+
+    def test_signed_out_codex_is_not_ready(self):
+        for code in (0, 1):
+            with mock.patch.object(worker, "codex", lambda: "codex"), mock.patch.object(worker.subprocess, "run", return_value=mock.Mock(returncode=code)):
+                self.assertEqual(worker.signed_in(), code == 0)
+
     def test_made_up_content_refused(self):
         a = self.answer
         for bad in (a(message={"subject": "x", "body": "I have 9 years.", "proof": "proj"}), a(contact={"name": "", "role": "", "email": "evil@x.example"}),
@@ -519,6 +529,10 @@ class Flow(unittest.TestCase):
         f.write_bytes(b"%PDF-1.4")
         with self.assertRaises(s.Refused):
             jh.main(["resume", "one", "jtail", "resumes/other.pdf"])
+        with self.assertRaisesRegex(s.Refused, "max-resume template"):                    # drawn by some other tool
+            jh.main(["resume", "one", "jtail", "data/one/jobs/tail.pdf"])
+        jh.main(["resume", "one", "jtail", "data/one/jobs/tail.pdf", "own"])
+        f.with_suffix(".tex").write_text("x")
         jh.main(["resume", "one", "jtail", "data/one/jobs/tail.pdf"])
         self.assertEqual(form_fill.pick("one", "jtail")[1].name, "tail.pdf")
 
@@ -590,6 +604,14 @@ class Flow(unittest.TestCase):
                 time.sleep(0.2)
             self.assertEqual(run.main(("part.py",), folder), "already running")
             self.assertEqual(run.ask("status"), {"part.py": True})
+            self.assertIsNone(run.elsewhere())
+            with mock.patch.object(s, "ROOT", folder):
+                there = run.ask("where")["root"]                 # the running copy answers with its own folder
+            self.assertEqual(there, str(folder))
+            with mock.patch.object(run, "ask", lambda w: {"root": str(folder)}):
+                self.assertEqual(run.elsewhere(), str(folder))
+            with mock.patch.object(run, "ask", lambda w: {"part.py": True}):
+                self.assertIsNone(run.elsewhere())               # an older copy that doesn't know the question
             self.assertEqual(run.ask("stop"), {"part.py": False})
             t.join(10)
             self.assertIsNone(run.ask("status"))
@@ -656,6 +678,98 @@ class Flow(unittest.TestCase):
             self.assertTrue(setup.find_private({"a.md": b"author: Nila Rao. Call Nila"}))
             self.assertTrue(setup.find_private({"a.md": b"Nila Rao"}))
 
+    def test_unknown_ownership_stays_off_resumes(self):
+        import subprocess
+        fact = lambda scope: {"text": f"Built {scope}", "status": "stated", "source": "resume", "scope": scope}
+        p = {"name": "A", "contact": {}, "skills": {}, "education": [], "projects": [{"slug": "g", "name": "Gargi", "highlights": [fact("unknown"), fact("team")]}],
+             "experience": [{"title": "Intern", "company": "CRO", "startDate": "2025-09", "highlights": [fact("individual")]}]}
+        self.assertEqual(sorted(resume.facts(p).values()), ["Built individual", "Built team"])
+        f = Path(TMP) / "p.json"; f.write_text(json.dumps(p), encoding="utf-8")
+        tool = Path(__file__).resolve().parents[2] / "max-resume/scripts/validate_profile.py"
+        out = subprocess.run([sys.executable, str(tool), str(f)], capture_output=True, text=True, encoding="utf-8").stdout
+        for word in ("NOT COMPLETE", "Gargi: did they build it", "CRO: which month did it end"): self.assertIn(word, out)
+
+    def test_resume_looks_the_same_without_latex(self):
+        from pypdf import PdfReader
+        fact = lambda t, **k: {"text": t, "status": "stated", **k}
+        p = {"name": "Nila Rao", "headline": "AI Engineer", "location": "Pune", "summary": "Builds R&D tools_for 100% real users. " * 3, "contact": {"email": "n@me.example", "phone": "+91 90000 00000", "github": "https://github.com/n_r"},
+             "experience": [{"title": "Engineer", "company": "Acme & Co", "startDate": "2025-01", "endDate": "Present", "highlights": [fact(f"Cut the wait from 9 to {i} minutes for people who \u201cneeded\u201d it, measured across 1,200 tickets and three teams", bold=[f"{i} minutes"]) for i in range(4)]}],
+             "projects": [{"slug": "g", "name": "Gargi", "tagline": "tutor", "links": {"repo": "https://github.com/n/g"}, "highlights": [fact("Built a tutor")]}],
+             "skills": {"a": {"items": ["Python", "C#"], "evidence": ["g"]}}, "education": [{"degree": "B.Sc.", "field": "Maths", "institution": "X", "year": "2024"}]}
+        got = {}
+        for name, exe in (("latex", resume.compiler()), ("own", None)):
+            pdf = Path(TMP) / name / "r.pdf"
+            with mock.patch.object(resume, "compiler", lambda: exe): resume.write(p, resume.master(p), pdf)
+            r = PdfReader(str(pdf)); page = r.pages[0]
+            got[name] = (sorted("".join(page.extract_text().split()).replace("\u00a0", "")), sorted(a.get_object()["/A"]["/URI"] for a in page["/Annots"]), {f.get_object()["/BaseFont"].split("+")[-1] for f in page["/Resources"]["/Font"].values()})
+        self.assertEqual(got["own"][:2], got["latex"][:2]); self.assertEqual(got["own"][2], {"/XCharter-Roman", "/XCharter-Bold"})
+        with mock.patch.object(resume, "compiler", lambda: None):
+            resume.letter(p, "Hello team,\n\nI build things.", Path(TMP) / "own/l.pdf")
+            p["summary"] = "\u0928\u092e\u0938\u094d\u0924\u0947"
+            with self.assertRaisesRegex(s.Refused, "not in the font"): resume.write(p, resume.master(p), Path(TMP) / "own/x.pdf")
+
+    def test_backup_refuses_what_it_does_not_know(self):
+        with mock.patch.object(resume, "compiler", lambda: None):
+            for body in (r"\includegraphics{a.png}", r"\begin{tabular}{l}x\end{tabular}", "$x$", r"\input{secret}"):
+                f = Path(TMP) / "bad.tex"; f.write_text(r"\newcommand{\resumeHeading}[3]{}" + r"\begin{document}" + body + r"\end{document}", encoding="utf-8")
+                with self.assertRaises(s.Refused, msg=body): resume.compile_tex(f)
+                self.assertFalse(f.with_suffix(".pdf").exists())
+
+    def test_compiler_download_is_checked(self):
+        import importlib.util, io
+        spec = importlib.util.spec_from_file_location("build_pdf", Path(__file__).resolve().parents[2] / "max-resume/scripts/build_pdf.py")
+        build = importlib.util.module_from_spec(spec); spec.loader.exec_module(build)
+        folder = Path(tempfile.mkdtemp()) / "t"
+        with mock.patch.object(build.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b"not tectonic")), self.assertRaisesRegex(SystemExit, "checksum"):
+            build.install_engine(folder)
+        self.assertFalse(folder.exists())
+
+    def test_new_person_without_questions(self):
+        import setup
+        setup.new("nila", "Nila Rao"); self.assertEqual(s.profile("nila")["name"], "Nila Rao"); worker.brief("nila")
+        with self.assertRaises(s.Refused): setup.new("nila", "Someone Else")
+
+    def test_skill_folder_alone_gets_the_whole_project(self):
+        """What happens after "install this skill": only job-hunt/ is copied into the AI tool's skills folder."""
+        import shutil, subprocess
+        code, box = Path(__file__).resolve().parents[2], Path(tempfile.mkdtemp())
+        run = lambda *a, **k: subprocess.run([str(x) for x in a], capture_output=True, text=True, encoding="utf-8", errors="replace", **k)
+        for name in run("git", "ls-files", "-co", "--exclude-standard", cwd=code).stdout.splitlines():
+            if name.split("/")[0] in ("job-hunt", "max-resume", "AGENTS.md", ".gitignore") and (code / name).is_file():
+                (box / "origin" / name).parent.mkdir(parents=True, exist_ok=True); shutil.copy(code / name, box / "origin" / name)
+        run("git", "init", "-q", "-b", "main", cwd=box / "origin"); run("git", "add", "-A", cwd=box / "origin")
+        run("git", "-c", "user.name=t", "-c", "user.email=t@t.example", "commit", "-qm", "x", cwd=box / "origin")
+        skills, work, home = box / "skills", box / "work", box / "home"
+        shutil.copytree(code / "job-hunt", skills / "job-hunt"); (home / "AppData/Local").mkdir(parents=True); (home / "AppData/Roaming").mkdir(); s.write_json(work / "data/asha/profile.json", {"name": "Asha"})
+        env = {**{k: v for k, v in os.environ.items() if k != "JOBHUNT_HOME"}, "USERPROFILE": str(home), "HOME": str(home), "TECTONIC_CACHE_DIR": os.environ.get("TECTONIC_CACHE_DIR") or str(Path(os.environ.get("LOCALAPPDATA", Path.home() / ".cache")) / "TectonicProject/Tectonic"),
+               "PATH": str(code / "tools/tectonic") + os.pathsep + os.environ["PATH"],
+               "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{(box / 'origin').as_uri()}.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/parthmax2/JobHunt.git"}
+        tool = lambda name, *a, at=work: run(sys.executable, skills / "job-hunt/scripts" / name, *a, cwd=at, env=env)
+        for name, a in (("jh.py", ["today", "asha"]), ("setup.py", []), ("setup.py", ["new", "nila", "Nila"])):
+            got = tool(name, *a); self.assertEqual(got.returncode, 1, name); self.assertIn("only the job-hunt skill folder", got.stderr)
+        self.assertFalse((skills / "data").exists())                                        # nothing personal lands in the skills folder
+        got = tool("setup.py", "install"); self.assertEqual(got.returncode, 0, got.stdout + got.stderr)
+        self.assertTrue((work / "JobHunt/data/asha/profile.json").is_file()); self.assertTrue((work / "data/asha/profile.json").is_file())
+        self.assertIn("JobHunt/AGENTS.md", (work / "AGENTS.md").read_text(encoding="utf-8"))               # a chat opened here still finds the rules
+        elsewhere = box / "other"; elsewhere.mkdir()
+        self.assertEqual(tool("setup.py", "new", "nila", "Nila Rao", at=elsewhere).returncode, 0)          # finds the project from any folder
+        self.assertTrue((work / "JobHunt/data/nila/profile.json").is_file())
+        self.assertEqual(tool("setup.py", "install").returncode, 0)                                         # safe to repeat
+
+    def test_background_start_opens_the_dashboard(self):
+        import socket, subprocess, time
+        with socket.socket() as x:
+            x.bind(("127.0.0.1", 0)); port = x.getsockname()[1]
+        env = {**os.environ, "JOBHUNT_PORT": str(port)}; tool = Path(jh.__file__).with_name("run.py")
+        go = lambda word: subprocess.run([sys.executable, str(tool), word], env=env, stdout=subprocess.PIPE, text=True, timeout=60).stdout
+        self.cfg(test_mode=True)                                                              # no Telegram token
+        try:
+            self.assertIn(f"Dashboard: http://127.0.0.1:{port}", go("start")); self.assertIn(str(port), go("start"))
+            self.assertIn("'bot.py': False", go("status")); self.assertIn("'dashboard.py': True", go("status"))
+        finally:
+            self.assertIn("stopped", go("stop"))
+        self.assertIn("not running", go("status"))
+
     def test_autostart_can_be_undone(self):
         import setup
         if os.name != "nt":
@@ -664,6 +778,9 @@ class Flow(unittest.TestCase):
         with mock.patch.object(setup, "shortcut", lambda: f):
             setup.autostart(True)
             self.assertIn("run.py", f.read_text(encoding="utf-16"))
+            self.assertTrue(setup.starts_here())
+            f.write_text('Run "C:\\other\\run.py"', encoding="utf-16")
+            self.assertFalse(setup.starts_here())
             setup.autostart(False)
             self.assertFalse(f.exists())
 

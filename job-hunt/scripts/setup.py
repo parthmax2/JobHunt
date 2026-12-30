@@ -1,16 +1,19 @@
 """Guided setup.
   python setup.py                    shows what is ready and what to do next
+  python setup.py install [folder]   gets everything needed: the whole project, pypdf and the resume compiler
+  python setup.py new <name> "<Full Name>"   adds a person with an empty profile; no questions, no passwords
   python setup.py person <name>      adds a person, or finishes an unfinished one (asks questions here)
   python setup.py autostart on|off   start the bot and dashboard when you log in to Windows
   python setup.py check              looks for private details in the files git would publish (runs before each commit)
   python setup.py share              makes a clean copy for other people in share/, without your data
 Passwords are typed here, hidden, and saved only in private/config.json. Never paste them into a chat."""
-import getpass, json, os, re, shutil, smtplib, subprocess, sys, zipfile
+import getpass, importlib, io, json, os, re, shutil, smtplib, subprocess, sys, urllib.request, zipfile
 from pathlib import Path
-import form_fill, run, store as s
+import form_fill, resume, run, store as s
 
 CONFIG = {"telegram_token": "", "test_mode": True, "daily_new_emails": 10, "daily_connects": 10, "undo_seconds": 60,
           "morning_hour": 9, "evening_hour": 20, "people": {}}
+REPO = "https://github.com/parthmax2/JobHunt"
 TOKEN = r"\d+:[\w-]{30,}"
 
 
@@ -30,22 +33,20 @@ def blank(name, contact, js):
 def state():
     """[(what, ready, next step)]. Yes or no only: no secret is ever shown."""
     c, scripts = s.config(), "python job-hunt/scripts/"
-    try:
-        import worker
-        worker.codex()
-        codex = True
-    except (s.Refused, OSError):
-        codex = False
+    import worker
+    running, other = run.ask("status") is not None, run.elsewhere()
     rows = [("Telegram bot token", bool(re.fullmatch(TOKEN, c.get("telegram_token", ""))), f"{scripts}setup.py person <name>"),
-            ("Resume compiler", (s.ROOT / "tools/tectonic/tectonic.exe").is_file() or bool(shutil.which("tectonic")), "see Resume compiler in job-hunt/SETUP.md"),
+            ("Resume PDFs", resume.pdf_reader(), f"{scripts}setup.py install"),
+            ("LaTeX for resumes (optional, the built-in maker gives the same design)", bool(resume.compiler()), f"{scripts}setup.py install"),
             ("Form filler", form_fill.ready(), "see Form filler in job-hunt/SETUP.md"),
-            ("Reads shared job posts (Codex)", codex, "install the Codex extension in VS Code and sign in"),
-            ("Starts when you log in", shortcut().is_file(), f"{scripts}setup.py autostart on"),
-            ("Running now", run.ask("status") is not None, f"{scripts}run.py")]
+            ("Reads shared job posts (Codex)", worker.signed_in(), "install the Codex extension in VS Code and sign in"),
+            ("Starts when you log in", starts_here(), f"{scripts}setup.py autostart on"),
+            ("Running now", running and not other,
+             f"another copy is running from {other}. Stop it with {scripts}run.py stop, then start this one with {scripts}run.py" if other else f"{scripts}run.py start")]
     for p in s.people():
         me, prof = c.get("people", {}).get(p, {}), s.profile(p)
         rows += [(f"{p}: profile has work and proof", bool((prof.get("experience") or prof.get("projects")) and prof.get("skills")),
-                  f'tell Claude: "use max-resume to build the profile for {p} from my resume"'),
+                  f'tell Claude or Codex: "use max-resume to build the profile for {p} from my resume"'),
                  (f"{p}: Telegram", bool(me.get("telegram_id")), f"send /start to the bot, then {scripts}setup.py person {p}"),
                  (f"{p}: email", bool((me.get("email") or {}).get("app_password")), f"{scripts}setup.py person {p}")]
     return rows
@@ -59,9 +60,23 @@ def ask(question, now="", check=None):
         print("  That doesn't look right. Try again, or press Enter to leave it.")
 
 
-def person(slug):
+def good_name(slug):
     if not re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", slug):
         sys.exit("Use a short lowercase name, such as: asha")
+
+
+def new(slug, name):
+    """An empty profile, so work can start in a chat. Telegram and Gmail are added later by the person, with: person <name>"""
+    good_name(slug)
+    if slug in s.people():
+        raise s.Refused(f"{slug} already exists")
+    with s.lock():
+        s.write_json(s.DATA / slug / "profile.json", blank(name.strip(), {}, {"pitch": ""}))
+    return f"Added {slug}. The profile is empty: build it with max-resume from their resume."
+
+
+def person(slug):
+    good_name(slug)
     path, new = s.DATA / slug / "profile.json", slug not in s.people()
     old = s.read_json(path, blank("", {}, {}))
     print("Press Enter to keep what is in brackets, or to leave something for later.\n")
@@ -118,9 +133,91 @@ def show(only=None):
             print(f'{"[ok]  " if ok else "[todo]"} {what}' + ("" if ok else f"\n         -> {step}"))
 
 
+# ---------- install ----------
+def fetch(target):
+    """The whole project from GitHub, with git when there is git."""
+    if shutil.which("git"):
+        if subprocess.run(["git", "clone", "--quiet", "--depth", "1", REPO + ".git", str(target)]).returncode:
+            raise s.Refused("could not download the project. Check the internet connection, or allow network access if a sandbox blocks it")
+        return
+    try:
+        raw = urllib.request.urlopen("https://codeload.github.com/" + REPO.split("github.com/")[1] + "/zip/refs/heads/main", timeout=120).read()
+    except OSError as e:
+        raise s.Refused(f"could not download the project ({type(e).__name__}). Check the internet connection, or allow network access if a sandbox blocks it")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        top, tmp = z.namelist()[0].split("/")[0], target.with_name(target.name + ".part")
+        z.extractall(tmp)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        target.rmdir()                                  # only ever an empty folder, checked by the caller
+    shutil.move(str(tmp / top), str(target))
+    tmp.rmdir()
+
+
+def signpost(here, target):
+    """People often keep chatting in the folder above the project, so leave a note there for the AI. Never changes a file that exists."""
+    if target.parent != here or here == Path.home():
+        return
+    note = (f"# JobHunt is in `{target.name}/`\n\nFor anything about jobs, resumes (including making a resume PDF), applications or outreach, "
+            f"read `{target.name}/AGENTS.md` first and work inside `{target.name}/`.\n")
+    for name, text in (("AGENTS.md", note), ("CLAUDE.md", "@AGENTS.md\n")):
+        if not (here / name).exists():
+            (here / name).write_text(text, encoding="utf-8")
+
+
+def install(folder=None):
+    """Safe to run again. A skill folder on its own first gets the whole project, then that copy finishes the work."""
+    if not s.READY:
+        here = Path.cwd()
+        target = Path(folder or here / "JobHunt").resolve()
+        if target.is_dir() and any(target.iterdir()):
+            raise s.Refused(f"{target} already has other files in it. Choose a new folder: setup.py install <folder>")
+        print(f"Only the skill folder is here. Getting the whole project into {target}", flush=True)
+        fetch(target)
+        if not s.is_project(target):
+            raise s.Refused(f"the download in {target} is not complete")
+        old = here / "data"
+        if old.is_dir() and any(old.glob("*/profile.json")) and not (target / "data").exists():
+            shutil.copytree(old, target / "data")
+            print(f"Copied the people already in {old}. The old folder is unchanged, but use the new one from now on.", flush=True)
+        signpost(here, target)
+        try:
+            s.POINTER.write_text(str(target), encoding="utf-8")
+        except OSError:
+            print(f"Could not save the location in {s.POINTER}. Always work inside {target}.", flush=True)
+        return subprocess.run([sys.executable, str(target / "job-hunt/scripts/setup.py"), "install"], cwd=target).returncode
+    if not resume.pdf_reader():
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "pypdf"])
+        importlib.invalidate_caches()
+    build = [sys.executable, str(resume.BASE / "max-resume/scripts/build_pdf.py")]
+    if not resume.compiler():
+        subprocess.run([*build, "--install-engine", str(s.ROOT / "tools/tectonic")])
+    ok = resume.pdf_reader()
+    if resume.compiler():                                               # the first build downloads fonts and packages; later ones work offline
+        print("Building a test page. The first time can take a few minutes.", flush=True)
+        tmp = s.ROOT / "tools/test-page"
+        tmp.mkdir(parents=True, exist_ok=True)
+        shutil.copy(resume.BASE / "max-resume/assets/resume_template.tex", tmp / "test.tex")
+        r = subprocess.run([*build, str(tmp / "test.tex"), "--max-pages", "9", "--search-dir", str(Path(resume.compiler()).parent), "--no-backup"], capture_output=True, text=True, errors="replace")
+        if r.returncode:
+            print("LaTeX doesn't work here yet, so resumes will use the built-in maker, which gives the same design:\n" + (r.stdout + r.stderr)[-600:], flush=True)
+    print()
+    show()
+    print(f"\nProject folder: {s.ROOT}\nOpen this folder in Claude Code or Codex from now on." if ok else "\nNOT FINISHED: resumes can't be made yet. See the messages above, then run this again.")
+    return 0 if ok else 1
+
+
 # ---------- start at login ----------
 def shortcut():
     return Path(os.environ.get("APPDATA", str(s.PRIVATE))) / "Microsoft/Windows/Start Menu/Programs/Startup/job-hunt.vbs"
+
+
+def starts_here():
+    """True when the login shortcut starts this copy, not one in another folder."""
+    try:
+        return str(Path(__file__).resolve().with_name("run.py")).lower() in shortcut().read_text(encoding="utf-16").lower()
+    except (OSError, UnicodeError):
+        return False
 
 
 def autostart(on):
@@ -144,7 +241,8 @@ Two skills live in this folder. Read the matching file before starting:
 - Job search, companies, outreach, follow-ups, replies, "what should I do today": `job-hunt/SKILL.md`
 - Resumes and applications: `max-resume/SKILL.md` (this copy, not an installed one). Workspace: `data/<person>/`
 
-People are the folders in `data/`. If it's unclear who a request is for, ask. New person: `python job-hunt/scripts/setup.py person <name>`, run by them in their own terminal.
+People are the folders in `data/`. If it's unclear who a request is for, ask. New person: `python job-hunt/scripts/setup.py new <name> "<Full Name>"`. Telegram and Gmail: they run `setup.py person <name>` in their own terminal.
+Before the first task in a chat, run `python job-hunt/scripts/setup.py` and fix what is missing with `setup.py install`. Never replace a missing part with your own script or design.
 Never open, print or edit `private/`. Never send, approve or submit anything for a person. `data/` and `resumes/` are private: don't publish or commit them.
 Never control or read LinkedIn with any browser tool, script or extension. People do every LinkedIn action by hand.
 """
@@ -227,8 +325,16 @@ def share(folder=None):
 if __name__ == "__main__":
     a = sys.argv[1:]
     try:
+        if a[:1] == ["install"] and len(a) <= 2:
+            sys.exit(install(*a[1:]))
+        if not s.READY and a:
+            raise s.Refused(s.PART)
+        if not s.READY:
+            sys.exit("[todo] The whole project\n         -> " + s.PART)
         if not a:
             show()
+        elif a[0] == "new" and len(a) == 3:
+            print(new(a[1], a[2]))
         elif a[0] == "person" and len(a) == 2:
             person(a[1])
         elif a[0] == "autostart" and a[1:] in (["on"], ["off"]):

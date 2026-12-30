@@ -5,7 +5,7 @@ Usage: python validate_profile.py profile.json [--json]
 
 Checks: valid JSON, required top-level fields, every fact object has a known
 status and a source, skills have evidence, dates look like YYYY-MM.
-Lists: pending facts, conflicts, forbidden terms, open questions.
+Lists: what is still missing before the profile is complete, pending facts, conflicts, forbidden terms, open questions.
 Exit 1 on structural errors, 0 otherwise (warnings don't fail).
 """
 import argparse, json, re, sys
@@ -72,12 +72,22 @@ def main():
             if isinstance(v, dict) and not v.get("evidence"):
                 warnings.append(f"skills.{g}: no evidence listed")
 
+    ask = []                                                   # the profile is not complete until these are answered
+    for i, e in enumerate(d.get("experience", [])):
+        if not e.get("endDate"):
+            ask.append(f"{e.get('title')} at {e.get('company')}: which month did it end, or is it still going?")
+    for kind in ("experience", "projects"):
+        for x in d.get(kind, []):
+            facts_here = [h for h in x.get("highlights", []) if isinstance(h, dict)]
+            if any(h.get("status") in ("verified", "stated") and h.get("scope") not in ("individual", "team") for h in facts_here):
+                ask.append(f"{x.get('name') or x.get('company')}: did they build it alone or with others, and what was their part? (scope)")
+
     pending = [(p, f.get("text", "")) for p, f in facts if f.get("status") == "pending"]
     conflicts = [(p, f.get("text", "")) for p, f in facts if f.get("status") == "conflict"]
     forbidden = (d.get("rules") or {}).get("forbiddenTerms", [])
     questions = d.get("openQuestions", [])
 
-    out = {"facts": len(facts), "errors": errors, "warnings": warnings,
+    out = {"facts": len(facts), "errors": errors, "warnings": warnings, "ask": ask,
            "pending": pending, "conflicts": conflicts, "forbiddenTerms": forbidden, "openQuestions": questions}
     if a.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
@@ -90,6 +100,10 @@ def main():
                     print(f"  - {x}")
                 if len(items) > 40:
                     print(f"  … {len(items) - 40} more")
+        if ask:
+            print(f"NOT COMPLETE. Ask the person ({len(ask)}):")
+            for x in ask:
+                print(f"  - {x}")
         for label, items in [("pending (keep off resumes)", pending), ("conflicts (ask the person)", conflicts)]:
             if items:
                 print(f"{label}:")

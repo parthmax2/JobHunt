@@ -15,7 +15,7 @@ Anything a resume might state (a metric, a highlight, a skill claim) is either a
   "checked": "2025-04-02" }
 ```
 
-`status` is one of `verified`, `stated`, `pending`, `forbidden`, `conflict`. `scope` is `individual` or `team`. `measures` says what a number counts; a number nobody can define should stay `pending`.
+`status` is one of `verified`, `stated`, `pending`, `forbidden`, `conflict`. `scope` is `individual`, `team` or `unknown`. Finding a project on someone's GitHub or resume doesn't say who built it: use `unknown` until the person tells you, and keep it off resumes until then. If the end month of a job isn't known, leave `endDate` empty and ask; never write a duration instead of dates. `measures` says what a number counts; a number nobody can define should stay `pending`.
 
 ## Top level
 

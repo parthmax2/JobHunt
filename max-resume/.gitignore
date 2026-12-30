@@ -19,6 +19,9 @@ footprint.md
 *.fls
 *.fdb_latexmk
 
+# Resume compiler, downloaded by build_pdf.py
+tools/
+
 # Python
 __pycache__/
 *.pyc

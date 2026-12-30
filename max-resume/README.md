@@ -1,6 +1,6 @@
 # max-resume
 
-A [Claude Code](https://claude.com/claude-code) skill that turns your scattered work into fact-checked, tailored resumes and ready-to-send applications.
+A skill for [Claude Code](https://claude.com/claude-code), OpenAI Codex and other AI agents that turns your scattered work into fact-checked, tailored resumes and ready-to-send applications.
 
 It works for any field: engineering, design, product, data, research, marketing, sales and more. It reads your resume and your actual work (code, case studies, papers, launches), interviews you for the numbers and stories that matter, builds a sourced career profile, writes LaTeX resumes for each role family, then tailors one per job, checks every claim, scores it and keeps improving it until it passes. It also prepares the application text and tracks every application.
 
@@ -31,14 +31,22 @@ max-resume is part of [JobHunt](https://jobhunt-assistant.vercel.app), an open-s
 
 ## Install
 
-Copy this folder into your skills folder and restart Claude Code:
+The quickest way, for Claude Code, Codex and other agents:
 
-- macOS and Linux: `~/.claude/skills/max-resume`
-- Windows: `%USERPROFILE%\.claude\skills\max-resume`
+```bash
+npx skills add parthmax2/JobHunt --skill max-resume
+```
+
+Or copy this folder into your skills folder and restart the app:
+
+| | macOS and Linux | Windows |
+|---|---|---|
+| Claude Code | `~/.claude/skills/max-resume` | `%USERPROFILE%\.claude\skills\max-resume` |
+| Codex | `~/.agents/skills/max-resume` | `%USERPROFILE%\.agents\skills\max-resume` |
 
 To use it with the job search, Telegram approvals and form filling, get the whole [JobHunt](https://github.com/parthmax2/JobHunt) project.
 
-Then, in Claude Code, type `/max-resume`, or just ask:
+Then type `/max-resume` in Claude Code or `$max-resume` in Codex, or just ask:
 
 - "Build my career profile from my resume and my GitHub `<handle>`"
 - "Make the best resume for this job: `<link>`"
@@ -56,7 +64,7 @@ At the start it asks for (or defaults) the page limit, pass score, paper size (A
 ## Requirements
 
 - Python 3.9+. The `pypdf` package is optional but improves PDF checks.
-- A LaTeX engine to compile PDFs. [tectonic](https://tectonic-typesetting.github.io) is recommended because it's a single binary that downloads only what it needs. MiKTeX and TeX Live also work.
+- LaTeX is optional. Without it, a built-in maker draws the same design. `scripts/build_pdf.py --install-engine` gets [tectonic](https://tectonic-typesetting.github.io), a single program; MiKTeX and TeX Live also work.
 - Optional: the `gh` CLI for faster GitHub lookups.
 
 ## Scripts
@@ -78,7 +86,7 @@ All your data lives in a workspace folder (default `./career/`) on your machine.
 
 ```
 max-resume/
-├── SKILL.md                 workflow Claude follows
+├── SKILL.md                 workflow the agent follows
 ├── assets/resume_template.tex
 ├── references/              detailed guides, loaded when needed
 │   ├── web-crawl.md  project-dossier.md  interview.md  profile-schema.md
@@ -88,4 +96,4 @@ max-resume/
 
 ## Licence
 
-MIT
+MIT. The XCharter fonts in `assets/fonts` have their own free licence, beside them.

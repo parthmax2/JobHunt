@@ -2,13 +2,13 @@
 
 Buttons open an ordinary Chrome window, copy LinkedIn text and record what the person did or heard back.
 Emails can't be approved or sent from here."""
-import copy, json, subprocess, sys, threading, time
+import copy, json, os, subprocess, sys, threading, time
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import form_fill, jh, learn, linkedin_open, store as s
 
-PORT = 8765
+PORT = int(os.environ.get("JOBHUNT_PORT") or 8765)
 PAGE = Path(__file__).resolve().parent.parent / "assets" / "dashboard.html"
 ICON = PAGE.with_name("icon.webp")
 

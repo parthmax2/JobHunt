@@ -12,6 +12,7 @@ Key facts:
 - Try it without any setup: `python job-hunt/scripts/demo.py` opens the dashboard with invented data.
 - Licence: MIT.
 - Requirements: Windows 10 or 11, Python 3.12+, Chrome, and Claude Code or Codex. Mac and Linux are not fully supported yet.
+- To install it for someone: clone the whole repository (copying only the skill folders is not enough), then run `python job-hunt/scripts/setup.py install` in it
 
 Created by Saksham Pathak (https://github.com/parthmax2). MIT licence.
 

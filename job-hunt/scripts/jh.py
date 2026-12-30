@@ -6,6 +6,7 @@
   python jh.py stage asha <contact> accepted|replied|interview|offer|closed
   python jh.py job asha <job> applied|interview|offer|rejected|skipped
   python jh.py resume asha <job> <pdf>    attach a tailored resume to a job; Fill the form uses it
+python jh.py resume asha <job> <pdf> own   the person made this PDF themselves
   python jh.py cover asha <job> <text file>   make a cover letter PDF for forms that need one
   python jh.py requeue asha <message>    tested/failed message becomes a draft again
   python jh.py resolve asha <message> sent|notsent    after checking the Sent folder
@@ -17,7 +18,7 @@
 """
 import json, sys
 from pathlib import Path
-import learn, resume, store as s
+import learn, resume, run, store as s
 
 
 def need(obj, keys, what):
@@ -165,8 +166,11 @@ def set_job(person, jid, status):
         log("job", job=jid, status=status)
 
 
-def set_resume(person, jid, pdf):
+def set_resume(person, jid, pdf, own=False):
     s.attachment({"attachment": pdf})                      # refuses anything but a PDF inside data/
+    if not own and not (s.ROOT / pdf).with_suffix(".tex").is_file():
+        raise s.Refused("there is no .tex file beside this PDF, so it was not made with the max-resume template. Build it with max-resume; "
+                        "add 'own' at the end only if the person made this PDF themselves")
     with s.tx(person) as (d, log):
         if jid not in d["jobs"]:
             raise s.Refused("job not found")
@@ -235,8 +239,8 @@ def main(a):
         s.accept(who, a[2]) if a[3] == "accepted" else s.set_stage(who, a[2], a[3])
     elif cmd == "job" and len(a) == 4:
         set_job(who, a[2], a[3])
-    elif cmd == "resume" and len(a) == 4:
-        set_resume(who, a[2], a[3])
+    elif cmd == "resume" and (len(a) == 4 or a[4:] == ["own"]):
+        set_resume(who, a[2], a[3], own=len(a) == 5)
     elif cmd == "cover" and len(a) == 4:
         set_cover(who, a[2], Path(a[3]).read_text(encoding="utf-8-sig"))
     elif cmd == "requeue" and len(a) == 3:
@@ -257,7 +261,7 @@ def main(a):
         learn.learned(who, " ".join(a[2:]), "AI")
     elif cmd in ("today", "show", "due", "stats"):
         d = s.load(who)
-        return {"today": lambda: today(who), "show": lambda: d, "due": lambda: s.followups_due(d),
+        return {"today": lambda: {"dashboard": run.where(), **today(who)}, "show": lambda: d, "due": lambda: s.followups_due(d),
                 "stats": lambda: s.stats(d)}[cmd]()
     else:
         raise s.Refused(__doc__)

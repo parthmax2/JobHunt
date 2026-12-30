@@ -1,10 +1,35 @@
 """Shared data layer. Every write to data/ goes through here (one lock, atomic files)."""
-import contextlib, hashlib, json, os, re, time, uuid
+import contextlib, hashlib, json, os, re, sys, time, uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
-ROOT = Path(os.environ.get("JOBHUNT_HOME") or Path(__file__).resolve().parents[2])
+CODE = Path(__file__).resolve().parents[2]
+POINTER = Path.home() / ".jobhunt"      # says where the project is, for a copy of the skill installed on its own
+
+
+def is_project(p):
+    return all((p / x).is_file() for x in ("AGENTS.md", "job-hunt/scripts/store.py", "max-resume/SKILL.md"))
+
+
+def find_root():
+    """The folder with everyone's data. None when only the skill folder was installed and there is no project yet."""
+    if os.environ.get("JOBHUNT_HOME"):
+        return Path(os.environ["JOBHUNT_HOME"]).resolve()
+    here, places = Path.cwd(), [CODE]
+    places += [x for p in (here, *here.parents) for x in (p, p / "JobHunt")]
+    with contextlib.suppress(OSError, UnicodeError):
+        places.append(Path(POINTER.read_text(encoding="utf-8").strip()))
+    return next((p for p in places if is_project(p)), None)
+
+
+ROOT = find_root()
+READY = ROOT is not None
+ROOT = ROOT or CODE
+PART = ("only the job-hunt skill folder is installed, and it needs the whole JobHunt project. "
+        f'Run: python "{Path(__file__).resolve().with_name("setup.py")}" install')
+if not READY and Path(sys.argv[0]).name != "setup.py":
+    sys.exit("REFUSED: " + PART)              # otherwise personal data would be saved inside the AI tool's skills folder
 DATA, PRIVATE = ROOT / "data", ROOT / "private"
 FOLLOWUP_DAYS = [3, 7]          # days after the first message
 OPEN = ("draft", "approved", "sending", "manual", "unknown")   # not finished yet

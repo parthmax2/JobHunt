@@ -49,12 +49,19 @@ python job-hunt/scripts/demo.py
 
 ## Quick start
 
-You need Windows 10 or 11, Python 3.12+, Chrome, and Claude Code or Codex.
+You need Windows 10 or 11, Python 3.12+, Chrome, and Claude Code or Codex. The easiest way is to paste this into Claude Code or Codex, in an empty folder:
+
+> Clone https://github.com/parthmax2/JobHunt, run `python job-hunt/scripts/setup.py install` in it, then help me get started.
+
+Or do it yourself:
 
 ```bash
+git clone https://github.com/parthmax2/JobHunt.git
+cd JobHunt
+python job-hunt/scripts/setup.py install         # gets pypdf and the resume compiler
 python job-hunt/scripts/setup.py                 # what is ready, and the next step
 python job-hunt/scripts/setup.py person asha     # add yourself, using your own first name
-python job-hunt/scripts/run.py                   # start the bot and dashboard
+python job-hunt/scripts/run.py start             # start the dashboard (and the bot) and print the link
 ```
 
 Then open the folder in Claude Code or Codex and say:
@@ -76,7 +83,7 @@ Only want the resume skill? Install it on its own, in Claude Code, Codex and oth
 npx skills add parthmax2/JobHunt --skill max-resume
 ```
 
-job-hunt needs the whole project, so clone the repo for that one.
+job-hunt needs the whole project. If only its folder gets installed, it says so and `setup.py install` fetches the rest.
 
 ## What it never does
 

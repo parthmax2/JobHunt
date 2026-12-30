@@ -1,12 +1,16 @@
 ---
 name: max-resume
-description: End-to-end job-application engine for any profession. Gathers a person's evidence (resume, code, designs, writing, research, product and business results, public profiles), writes a dossier per key piece of work, interviews them for ownership, numbers and stories, builds a sourced profile.json, writes role-family master resumes in LaTeX, then for each job link produces a tailored, fact-checked, scored resume plus an application kit, and tracks every application. Use it whenever someone wants to build or update a career profile, document their work for job hunting, rewrite/tailor/improve/fact-check/rate a resume or CV, make "the best resume" for a job link or description, prepare applications for several roles, write application answers, cover notes or referral messages, or track job applications, even if they don't name max-resume.
+description: End-to-end job-application engine for any profession. Gathers a person's evidence (resume, code, designs, writing, research, product and business results, public profiles), writes a dossier per key piece of work, interviews them for ownership, numbers and stories, builds a sourced profile.json, writes role-family master resumes in LaTeX, then for each job link produces a tailored, fact-checked, scored resume plus an application kit, and tracks every application. Use it whenever someone wants to build or update a career profile, document their work for job hunting, rewrite/tailor/improve/fact-check/rate a resume or CV, make a resume PDF, make "the best resume" for a job link or description, prepare applications for several roles, write application answers, cover notes or referral messages, or track job applications, even if they don't name max-resume.
 license: MIT
 metadata:
   author: Saksham Pathak (https://github.com/parthmax2)
 ---
 
 # max-resume
+
+> **Every resume PDF comes from `scripts/build_pdf.py`. It always works:** no LaTeX, no internet and no extra packages needed, because a built-in maker draws the same design when there is no compiler. Write the `.tex` from `assets/resume_template.tex`, run it, and check it prints `BUILT WITH THE TEMPLATE`.
+> Don't write your own PDF code (ReportLab, PyMuPDF, HTML, Word): it throws away the design the person expects. If `build_pdf.py` refuses something, change that line of the `.tex` and run it again.
+> If the person wants their old design kept, ask for its source file. If you skip any of steps 8-11, say which.
 
 Build the person's evidence once, write role-family masters once, then apply to each job quickly and consistently. Truth comes before polish everywhere: a resume that reads well but holds one claim the person can't defend in an interview is worse than a plainer one, so every claim traces to evidence, and the person approves the evidence before it spreads into resumes.
 
@@ -21,7 +25,7 @@ PHASE D  Maintain                  13 Refresh evidence, add new work, log interv
 
 ✋ = stop and get the person's approval before continuing; a wrong fact approved here spreads into every resume.
 
-The skill is self-contained: `assets/` (LaTeX template), `scripts/` (build and check tools), `references/` (guides, read when a step points to them). Scripts need Python 3.9+ (`pypdf` optional); PDFs need a LaTeX engine (tectonic recommended; `scripts/build_pdf.py` explains if none is found).
+The skill is self-contained: `assets/` (LaTeX template), `scripts/` (build and check tools), `references/` (guides, read when a step points to them). Scripts need Python 3.9+ (`pypdf` optional); a LaTeX engine is optional (`scripts/build_pdf.py --install-engine`).
 
 ## Tools: what to use for what
 
@@ -91,7 +95,7 @@ If `data/<person>/profile.json` exists beside this folder, that folder is the wo
 
 **5. Interview.** The best material usually comes from the person. Follow `references/interview.md`: batch 5–8 questions per round, most valuable first, on ownership, what numbers measure, what went wrong and how they fixed it, and privacy limits. Answers become facts (`stated`) and STAR stories in `stories.md`.
 
-**6. profile.json ✋.** Build or update it per `references/profile-schema.md`: every fact has `source` and `status` (`verified`, `stated`, `pending`, `forbidden`, `conflict`). Better new evidence updates the profile with source and date; worse or contradicting evidence becomes `conflict` and goes into `questions.md`; nothing is silently overwritten. Run `scripts/validate_profile.py`. Show a short summary (key facts, conflicts, pending items) and get approval.
+**6. profile.json ✋.** Build or update it per `references/profile-schema.md`: every fact has `source` and `status` (`verified`, `stated`, `pending`, `forbidden`, `conflict`). If the person skips a question or says "complete it", their silence is not a yes: keep that fact `pending` or its scope `unknown`, and say what is left out. Better new evidence updates the profile with source and date; worse or contradicting evidence becomes `conflict` and goes into `questions.md`; nothing is silently overwritten. Run `scripts/validate_profile.py`. If it prints `NOT COMPLETE`, ask those questions and don't call the profile complete. Show a short summary (key facts, conflicts, pending items) and get approval.
 
 ## Phase B: Masters
 
@@ -101,7 +105,7 @@ If `data/<person>/profile.json` exists beside this folder, that folder is the wo
 
 **8. Posting.** Fetch the link (or take pasted text) into `jobs/<company>-<role>/jd.md`: title, location/mode, years, pay, must-haves, nice-to-haves, how to apply, form fields. In `target.md`, list what they value in their own words and map each requirement to profile facts: strong / partial / gap. Save `keywords.txt` (one per line; `a|b` = either form counts). Gaps are reported, never invented over.
 
-**9. Tailor.** Copy the closest master and change emphasis: headline in the posting's language, reorder and reselect bullets, swap in the most relevant work, mirror terms the profile backs. Tailoring changes emphasis, never facts.
+**9. Tailor.** Copy the closest master and change emphasis: headline in the posting's language, reorder and reselect bullets, swap in the most relevant work, mirror terms the profile backs. Tailoring changes emphasis, never facts. Keep live demo links and the certifications that fit, and don't repeat one paragraph across notes to different companies.
 
 Choose the evidence before writing. In `target.md`:
 1. Name the company's main problem in one sentence, from the posting.
