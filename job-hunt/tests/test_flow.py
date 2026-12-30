@@ -1,5 +1,5 @@
 """Run: python job-hunt/tests/test_flow.py    Uses a temporary folder, fake Telegram and fake email."""
-import json, os, sys, tempfile, threading, unittest, urllib.request
+import json, os, sys, tempfile, threading, unittest, urllib.error, urllib.request
 from datetime import timedelta
 from pathlib import Path
 from unittest import mock
@@ -7,7 +7,7 @@ from unittest import mock
 TMP = tempfile.mkdtemp()
 os.environ["JOBHUNT_HOME"] = TMP
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import bot, dashboard, form_fill, jh, learn, linkedin_open, mailer, resume, store as s, worker
+import apply, bot, dashboard, form_fill, jh, learn, linkedin_open, mailer, resume, store as s, talk, worker
 
 REAL_CHECK, REAL_ACCEPTS, REAL_SENT = mailer.check_replies, mailer.check_accepts, mailer.check_sent
 OUT, SAID, FILES = [], [], []
@@ -61,6 +61,9 @@ class Flow(unittest.TestCase):
     def buttons(self):
         return {b["text"]: b["callback_data"] for m in SAID if "reply_markup" in m
                 for r in m["reply_markup"]["inline_keyboard"] for b in r}
+
+    def tap(self, start):
+        self.press([v for k, v in self.buttons().items() if k.startswith(start)][-1])
 
     def press(self, data, chat=1):
         bot.handle({"callback_query": {"id": "1", "data": data, "message": {"chat": {"id": chat, "type": "private"}}}})
@@ -184,7 +187,7 @@ class Flow(unittest.TestCase):
     def test_linkedin_is_manual(self):
         b = bundle(channel="linkedin"); b["contacts"][0]["already_connected"] = True
         mid = jh.add("one", b)["messages"][0]; bot.push("one", 1); self.press(self.buttons()["✅ Approve"]); bot.tick("one", 1)
-        self.assertEqual((OUT, self.status(mid)), ([], "manual")); self.press(self.buttons()["📨 Sent"])
+        self.assertEqual((OUT, self.status(mid)), ([], "manual")); self.tap("📨 Sent to Asha")
         self.assertEqual(self.status(mid), "sent")
 
     def ask(self, note="Saw your demo line; I work on voice agents too.", name="Asha Rao", who="one"):
@@ -195,13 +198,14 @@ class Flow(unittest.TestCase):
         (req, msg), cid = self.ask()
         self.assertEqual((self.status(req), self.status(msg)), ("draft", "waiting"))
         with self.assertRaises(s.Refused): s.accept("one", cid)
-        self.press(self.buttons()["✅ Approve"]); self.press(self.buttons()["📨 Sent"])
+        self.press(self.buttons()["✅ Approve"]); self.tap("📨 Sent to Asha")
         self.assertEqual(s.load("one")["contacts"][cid]["stage"], "requested")
         self.assertEqual((s.stats(s.load("one"))["requests"], s.stats(s.load("one"))["contacted"]), (1, 0))
         with self.assertRaises(s.Refused): s.approve("one", msg, "x")
-        self.press(self.buttons()["🤝 Accepted"]); self.press(self.buttons()["🤝 Accepted"])
+        self.assertTrue(any("Now on LinkedIn: Asha" in m["text"] for m in SAID)); self.assertTrue(any(m["text"].startswith("📨 Request to Asha") and "Acme recorded" in m["text"] for m in SAID))      # always says who
+        self.tap("🤝 Asha"); self.tap("🤝 Asha")
         self.assertEqual(self.status(msg), "draft")          # still needs its own approval
-        self.press(self.buttons()["✅ Approve"]); self.press(self.buttons()["📨 Sent"])
+        self.press(self.buttons()["✅ Approve"]); self.tap("📨 Sent to Asha")
         st = s.stats(s.load("one")); self.assertEqual((st["acceptance_rate"], st["contacted"]), (100, 1)); self.assertEqual(OUT, [])
 
     def test_message_without_connection_refused(self):
@@ -216,7 +220,7 @@ class Flow(unittest.TestCase):
         self.cfg(daily_connects=500); self.assertEqual(s.connects_left(s.load("one")), 15)
 
     def test_stale_request_and_email_fallback(self):
-        (req, msg), cid = self.ask(); self.press(self.buttons()["✅ Approve"]); self.press(self.buttons()["📨 Sent"])
+        (req, msg), cid = self.ask(); self.press(self.buttons()["✅ Approve"]); self.tap("📨 Sent to Asha")
         with s.tx("one") as (d, log): d["messages"][req]["sent_at"] = s.stamp(s.now() - timedelta(days=8))
         self.assertEqual(jh.today("one")["requests_without_answer"][0]["contact"], cid)
         jh.draft("one", {"contact": cid, "kind": "first", "channel": "email", "subject": "Your demo", "body": "Hi Asha.",
@@ -258,7 +262,7 @@ class Flow(unittest.TestCase):
 
     def test_acceptance_email(self):
         def run(sender, subject):
-            self.setUp(); _, cid = self.ask(); self.press(self.buttons()["✅ Approve"]); self.press(self.buttons()["📨 Sent"])
+            self.setUp(); _, cid = self.ask(); self.press(self.buttons()["✅ Approve"]); self.tap("📨 Sent to Asha")
             box = mock.Mock(); box.search.return_value = ("OK", [b"1"])
             box.fetch.return_value = ("OK", [(b"1", f"From: {sender}\r\nSubject: {subject}\r\n\r\n".encode())])
             with mock.patch.object(mailer.imaplib, "IMAP4_SSL", return_value=box): return len(REAL_ACCEPTS("one"))
@@ -543,7 +547,7 @@ class Flow(unittest.TestCase):
 
     def test_bot_understands_the_person(self):
         iid, item = self.post(self.answer(verdict="skip", reason="They want people in Mumbai."), text="AI Engineer Intern at Co, Mumbai only. Apply: jobs@co.example, thank you all."); self.assertEqual(item["status"], "rejected")
-        self.assertIn("📄 Prepare it anyway", self.buttons()); self.write("any update?"); self.assertIn("was not a match", SAID[-1]["text"])
+        self.assertIn("📄 Prepare anyway", self.buttons()); self.write("any update?"); self.assertIn("was not a match", SAID[-1]["text"])
         self.write("thanks"); self.assertIn("/today", SAID[-1]["text"]); SAID.clear()
         self.write("No worries ready to relocating Mumbai"); self.assertIn("again, knowing this", SAID[-1]["text"]); self.assertNotIn("relocate", s.profile("one")["jobSearch"])   # nothing is saved until they confirm
         self.press(self.buttons()["✅ Yes, prepare it"]); self.assertIn("relocating Mumbai", s.profile("one")["jobSearch"]["relocate"])
@@ -551,7 +555,7 @@ class Flow(unittest.TestCase):
         asked = []
         with mock.patch.object(worker, "ask", side_effect=lambda q, i: asked.append(q) or self.answer(verdict="skip")): worker.run("one", iid)
         self.assertEqual(s.inbox("one")[iid]["status"], "ready"); self.assertIn("PERSON SAYS\nApply anyway. No worries", asked[0])                 # their decision wins
-        self.write("I am not able to relocate"); self.assertIn("didn't understand", SAID[-1]["text"])
+        self.write("I am not able to relocate"); self.assertIn("One moment", SAID[-1]["text"]); self.assertEqual(s.read_json(talk.path("one"), {})["status"], "new")
         self.assertIsNone(bot.connect(9, "guess")); self.write("/start", 9); self.assertIn("isn't connected yet", SAID[-1]["text"])
         s.write_json(s.PRIVATE / "config.json", {**s.config(), "link": {"code": "abc", "person": "two", "until": s.stamp(s.now() - timedelta(minutes=1))}}); self.assertIsNone(bot.connect(9, "abc"))      # too late
 
@@ -657,6 +661,252 @@ class Flow(unittest.TestCase):
             dashboard.act("one", "form", jid); self.assertEqual((len(runs), runs[0][-2:]), (1, ["one", jid]))
             with self.assertRaises(s.Refused): dashboard.act("one", "form", jid)                              # one at a time
         dashboard.FORM.clear(); self.assertEqual(s.load("one")["jobs"][jid]["status"], "wanted")
+
+    # ---------- talking to the bot ----------
+    def found(self, *rows):
+        return [s.inbox_add("one", f"{t}\nWe want {y}+ years of experience", [], status="found", title=t, company=c, url=f"https://x.example/{i}", location="Remote") for i, (t, c, y) in enumerate(rows)]
+
+    def ticks(self): return [k for r in self.edits[-1]["reply_markup"]["inline_keyboard"] for k in r]
+
+    def test_job_list_is_one_message_with_ticks(self):
+        ids = self.found(*[(f"AI Engineer {i}", f"Firm{i}", 9 if i == 7 else 1) for i in range(8)]); self.edits = []
+        def api(m, **p): self.edits.append(p) if m == "editMessageText" else fake_api(m, **p); return {}
+        with mock.patch.object(bot, "start"), mock.patch.object(bot, "api", api):
+            bot.posts("one", 1); bot.posts("one", 1); self.assertEqual(len(SAID), 1); self.assertIn("8 new jobs", SAID[0]["text"]); self.assertIn("and 5 more", SAID[0]["text"])
+            go = lambda d: bot.handle({"callback_query": {"id": "1", "data": d, "message": {"message_id": 5, "chat": {"id": 1, "type": "private"}}}})
+            go(self.buttons()["📋 Look through them"]); self.assertIn("🆕 New: 8", SAID[-1]["text"]); self.assertNotIn("AI Engineer 7<", SAID[-1]["text"]); n = len(SAID)      # out of reach goes last
+            go("jl:p:1"); self.assertIn("asks 9+ years (you: 0)", self.edits[-1]["text"]); go("jl:p:0")
+            go(f"jl:s:{ids[0]}"); go(f"jl:s:{ids[1]}"); go(f"jl:s:{ids[1]}"); go(f"jl:s:{ids[2]}"); self.assertEqual(len(SAID), n); self.assertIn("2 ticked", self.edits[-1]["text"])
+            self.assertTrue(all(len(k["callback_data"].encode()) <= 64 for k in self.ticks())); go(next(k["callback_data"] for k in self.ticks() if k["text"] == "📄 Prepare (2)"))
+        self.assertEqual(len(SAID), n + 1); self.assertEqual([s.inbox("one")[i]["status"] for i in ids[:3]], ["new", "found", "new"]); self.assertIn("🆕 New: 6", self.edits[-1]["text"])
+
+    def test_held_back_job_shows_what_can_be_done(self):
+        gaps = ["Mandatory three years of experience.", "Kubernetes is not documented.", "Salary range is undisclosed.", "Weekend availability is unknown."]
+        iid, item = self.post(self.answer(verdict="skip", gaps=gaps)); t = SAID[-1]["text"]
+        self.assertIn("Years they ask for", t); self.assertIn("Kubernetes", t); self.assertNotIn("Salary range", t); self.press(self.buttons()["🙋 I do have some of this"]); self.assertIn("1 of 3", SAID[-1]["text"]); self.assertIn("three years", SAID[-1]["text"])
+        self.press(self.buttons()["Skip this one"]); self.write("Yes, 1 year at Zed"); self.press(self.buttons()["Stop"]); self.press(self.buttons()["🔁 Yes, update it"]); self.assertEqual((s.inbox("one")[iid]["status"], s.inbox("one")[iid]["anyway"]), ("new", True))
+        s.inbox_update("one", iid, status="rejected"); self.press(self.buttons()["📚 How to fix the gap"])
+        def codex(p, i, schema, **k): self.assertIn("Kubernetes", p); self.assertNotIn("Salary range", p); return {"summary": "Learn one thing.", "steps": [{"skill": "Kubernetes", "why": "1 job", "do": "Deploy your tool", "hours": 6}]}
+        with mock.patch.object(worker, "ask", side_effect=codex): s.write_json(talk.path("one"), {"gaps": True, "status": "done", **talk.close_gaps("one", iid)})
+        bot.listen("one", 1); self.assertIn("about 6 hours", SAID[-1]["text"])
+
+    def test_every_button_and_message_gets_an_answer(self):
+        import re as _re
+        self.found(("AI Engineer", "Bolna", 1)); self.start(); src = (Path(bot.__file__)).read_text(encoding="utf-8")
+        acts = set(_re.findall(r'btn\([^\n]*?, "([a-z]+)"', src)) | {"jl", "pw", "w", "d", "fs", "fq", "zz"}; self.assertGreater(len(acts), 30)
+        for a in acts:
+            for tail in ("", ":gone", ":gone:x", ":gone:x:9", ":s:gone", ":a:prepare", ":p:x", ":fill:gone"):
+                n = len(SAID); self.press(a + tail); self.assertGreater(len(SAID), n - (a == "jl"), a + tail)       # an answer each time, never an error
+        self.assertEqual(OUT, [])
+        for m in ({"sticker": {}}, {"location": {}}, {"voice": {}}, {"document": {"mime_type": "application/pdf"}}, {"text": "asdf"}, {"text": "/nonsense"}, {"text": "?"}, {"text": "<b>&"}):
+            n = len(SAID); bot.handle({"message": {**m, "chat": {"id": 1, "type": "private"}}}); self.assertGreater(len(SAID), n, m)
+        with mock.patch.object(bot, "on_text", side_effect=RuntimeError("secret text")): self.write("x")
+        self.assertIn("went wrong", SAID[-1]["text"]); log = (s.PRIVATE / "run.log").read_text(encoding="utf-8"); self.assertIn("RuntimeError", log); self.assertNotIn("secret text", log)
+
+    def test_one_broken_part_does_not_stop_the_rest(self):
+        self.found(("AI Engineer", "Bolna", 1)); down = mailer.imaplib.IMAP4.error("bad login")
+        with mock.patch.object(mailer, "send_one", side_effect=OSError), mock.patch.object(mailer, "check_accepts", side_effect=down):
+            for _ in range(4): bot.state(inbox_one=0); bot.tick("one", 1)
+        text = "\n".join(m["text"] for m in SAID); self.assertEqual(text.count("can't read your mailbox"), 1); self.assertIn("1 new job", text)
+        iid = self.found(("ML Engineer", "Zed", 1))[0]
+        with mock.patch.object(bot, "api", side_effect=OSError): bot.tick("one", 1)
+        SAID.clear(); bot.tick("one", 1); self.assertIn("ML Engineer", SAID[-1]["text"])                    # Telegram was away: told afterwards
+        def strict(m, **p):
+            if p.get("parse_mode"): raise urllib.error.HTTPError("u", 400, "x", {}, None)
+            return fake_api(m, **p)
+        with mock.patch.object(bot, "api", strict): bot.show(1, "<b>Hi</b> &amp; bye")
+        self.assertEqual(SAID[-1]["text"], "Hi & bye")
+
+    def test_site_browser_that_never_starts_is_reported(self):
+        jid = self.site(); apply.request("one", jid)
+        with mock.patch.object(bot, "start", lambda *a: mock.Mock(poll=lambda: 1)):
+            for _ in range(5): bot.forms("one", 1)
+        self.assertEqual(self.form(jid)["status"], "failed"); self.assertIn("setup.py install", SAID[-1]["text"]); self.assertIn("🖥 Open it on my computer", self.buttons())
+        bot.WORK.clear()
+        with mock.patch.object(bot, "start", return_value=mock.Mock(poll=lambda: 0)) as st: self.press(self.buttons()["🖥 Open it on my computer"]); st.assert_called_with("form_fill.py", "one", jid)
+
+    def test_important_mail(self):
+        k = mailer.sort_mail
+        for want, *a in (("interview", "hr@co.example", "Interview for AI Engineer role", "Please share your availability", False, False), ("rejected", "no-reply@greenhouse.io", "Your application", "Unfortunately we are not moving forward", True, False),
+                         ("received", "a@co.example", "Thank you for applying", "We got your application. We may call about next steps.", False, False), ("offer", "a@co.example", "Offer letter", "We are pleased to offer you the role", False, True),
+                         (None, "a@bank.example", "Your OTP", "One-time code 123456 for your application", False, True), (None, "x@naukri.example", "12 new jobs for you", "apply, interview tips", True, True), (None, "n@news.example", "Ace your interview", "hiring role tips", True, False),
+                         (None, "alert@monsterindia.example.com", "AI Engineer role at Zed", "Never pay for an offer letter or interview.", False, False), ("interview", "a@naukri.com", "Interview invite for AI role", "x", False, False),
+                         ("other", "a@visa.example", "Document needed by Friday", "Please reply", False, True), (None, "b@shop.example", "Order shipped", "Thanks", False, False)): self.assertEqual(k(*a), want, a)
+        def mail(frm, subj, text): return f"From: {frm}\r\nSubject: {subj}\r\nContent-Type: text/plain\r\n\r\n{text}".encode()
+        msgs = {7: mail("Acme HR <hr@acme.example>", "Interview for your application", "When are you available? <b>"), 8: mail("Me <a@x.example>", "Lunch", "hi")}; box = mock.MagicMock(); asked = []
+        def uid(cmd, *a):
+            asked.append((cmd, *a)); return ("OK", [b"8" if a[0] == "X-GM-RAW" else b"7 8"]) if cmd == "SEARCH" else ("OK", [(b"x", msgs[int(a[0])])])
+        box.uid.side_effect = uid; box.response.return_value = ("OK", [b"1"]); self.start(); jid = list(s.load("one")["jobs"])[0]
+        with mock.patch.object(mailer.imaplib, "IMAP4_SSL", return_value=box):
+            self.assertEqual(mailer.check_important("one"), []); box.login.assert_not_called()               # off unless switched on
+            p = s.profile("one"); p["jobSearch"] = {"mailAlerts": True}; s.write_json(s.DATA / "one" / "profile.json", p)
+            got = mailer.check_important("one"); self.assertEqual([(m["kind"], m["job"]) for m in got], [("interview", jid), ("other", None)]); self.assertEqual(got[1]["text"], ""); self.assertEqual(mailer.check_important("one"), [])
+        box.select.assert_called_with("INBOX", readonly=True); self.assertTrue(all("PEEK" in a[2] for a in asked if a[0] == "FETCH"))
+        bot.show_mail("one", 1, got); self.assertIn("&lt;b&gt;", SAID[-1]["text"]); self.tap("Record for Acme"); self.assertEqual(s.load("one")["jobs"][jid]["status"], "interview"); self.write("/mail"); self.assertIn("Lunch", SAID[-1]["text"])
+
+    def test_typing_changes_only_after_yes(self):
+        a, b = self.found(("AI Engineer", "Bolna", 4), ("ML Engineer", "Vertex Inc.", 2))
+        self.write("skip vertex"); self.assertIn("Skip ML Engineer, Vertex", SAID[-1]["text"]); self.assertEqual(s.inbox("one")[b]["status"], "found")
+        self.press(self.buttons()["✖️ No"]); self.assertEqual(s.inbox("one")[b]["status"], "found"); self.write("skip vertex"); y = self.buttons()["👍 Yes, do it"]; self.press(y); self.assertEqual(s.inbox("one")[b]["status"], "skipped")
+        self.press(y); self.assertIn("newer", SAID[-1]["text"]); self.write("I applied to Bolna"); self.press(self.buttons()["👍 Yes, do it"]); self.assertEqual(s.inbox("one")[a]["status"], "applied")
+        self.assertIn("already applied", apply.already("one", s.load("one"), "Bolna", "AI Engineer", "")[0])
+        for t in ("I have not applied to Bolna", "did I apply to Bolna?", "applied to Bolna, leave Vertex"): self.assertIsNone(talk.quick("one", t))
+        jid = self.start()and list(s.load("one")["jobs"])[0]; self.write("prepare Acme"); self.press(self.buttons()["👍 Yes, do it"]); self.assertEqual([r["title"] for r in s.inbox("one").values() if r["status"] == "new"], ["AI Engineer"])
+        with self.assertRaisesRegex(s.Refused, "already being prepared"): bot.prepare("one", jid)
+
+    def test_free_text_goes_to_codex_and_cannot_send(self):
+        mid, _ = self.start(); jid = list(s.load("one")["jobs"])[0]; self.write("bhai mera notice period 15 din ka hai aur acme wala rehne do")
+        def codex(prompt, images, schema, **k):
+            self.assertIn(jid, prompt); self.assertNotIn("send", schema["properties"]["actions"]["items"]["properties"]["action"]["enum"]); self.assertFalse(k["web"])
+            return {"reply": "Okay.", "actions": [{"action": "remember", "id": "", "value": "Notice period is 15 days."}, {"action": "skip", "id": jid, "value": ""}, {"action": "skip", "id": "jmadeup", "value": ""}]}
+        job = s.read_json(talk.path("one"), {})
+        with mock.patch.object(worker, "ask", side_effect=codex): s.write_json(talk.path("one"), {**job, "status": "done", **talk.understand("one", job["text"])})
+        bot.listen("one", 1); self.assertEqual(talk.said("one"), []); self.press(self.buttons()["👍 Yes, all 2"])
+        self.assertEqual(talk.said("one")[0]["a"], "Notice period is 15 days."); self.assertEqual(s.load("one")["jobs"][jid]["status"], "skipped"); self.assertEqual((OUT, self.status(mid)), ([], "draft"))
+
+    def test_questions_are_answered_in_the_chat(self):
+        iid, item = self.post(self.answer(questions=["Used Go?", "When can you join?"])); self.press(self.buttons()["💬 Answer here"]); self.assertIn("1 of 2", SAID[-1]["text"])
+        self.write("Yes, for 2 small services"); self.assertIn("2 of 2", SAID[-1]["text"]); self.press(self.buttons()["Skip this one"]); self.assertIn("Update the application", SAID[-1]["text"])
+        self.assertEqual([(r["q"], r["a"]) for r in talk.said("one")], [("Used Go?", "Yes, for 2 small services")]); self.press(self.buttons()["🔁 Yes, update it"])
+        self.assertEqual((s.inbox("one")[iid]["status"], self.status(item["message"])), ("new", "skipped")); asked = []
+        with mock.patch.object(worker, "ask", side_effect=lambda q, i: asked.append(q) or self.answer()): worker.run("one", iid)
+        self.assertIn("2 small services", asked[0]); self.assertEqual(s.inbox("one")[iid]["status"], "ready", s.inbox("one")[iid])
+
+    def test_bounce_reopens_the_job_and_pending_shows_what_was_missed(self):
+        iid, item = self.post(self.answer()); self.press(self.buttons()["✅ Approve & send"]); bot.tick("one", 1); jid = item["job"]; self.assertEqual(s.load("one")["jobs"][jid]["status"], "applied")
+        cid = s.load("one")["messages"][item["message"]]["contact"]; s.set_stage("one", cid, "closed")
+        with s.tx("one") as (d, log): d["contacts"][cid]["closed_reason"] = "email bounced"; d["jobs"][jid].update(status="wanted", applied_at=None)
+        self.assertIsNone(apply.already("one", s.load("one"), "Co", "AI Engineer", "", jid)[0]); self.found(("ML Engineer", "Bolna", 1))
+        SAID.clear(); self.write("what did I miss?"); t = SAID[-1]["text"]
+        for want in ("never arrived", "have not applied", "AI Engineer, Co", "no decision yet", "1 job. Tap /jobs"): self.assertIn(want, t)
+        self.assertTrue(all(len(b["callback_data"].encode()) <= 64 for r in SAID[-1]["reply_markup"]["inline_keyboard"] for b in r))
+        self.assertEqual(worker.clean("Good match. The local job-hunt skill was inaccessible, so this follows the supplied rules."), "Good match.")
+
+    # ---------- applying on the site ----------
+    FORM = """<h1>AI Engineer</h1><form id=f action=/send method=post><label>Full name *<input name=n required></label><label>Email *<input type=email name=e required></label>
+      <label>Resume *<input type=file name=resume></label><label>Expected salary *<input name=s required></label>
+      <label>Work mode *<select name=w required><option value="">Select</option><option value=r>Remote</option><option value=o>Office</option></select></label>
+      <label>Gender<input name=g></label><label><input type=checkbox name=c required>I agree to the privacy policy</label><button>Submit application</button></form>"""
+
+    def site(self, html=None, after="<h1>Thank you for applying</h1>", person="one", url="https://acme.example/jobs/1"):
+        """A job with a resume, a fake website, and the switch on."""
+        p = s.profile(person); p["jobSearch"] = {"applyOnSite": True}; s.write_json(s.DATA / person / "profile.json", p)
+        b = bundle(); b["contacts"] = []; b["jobs"][0]["url"] = url
+        jid = jh.add(person, b)["jobs"][0]; jh.set_job(person, jid, "wanted")
+        pdf = s.DATA / person / "jobs" / "r.pdf"; pdf.parent.mkdir(exist_ok=True); pdf.write_bytes(b"%PDF-1.4")
+        with s.tx(person) as (d, log): d["jobs"][jid]["resume"] = pdf.relative_to(s.ROOT).as_posix()
+        self.page, self.after, self.posts = html or self.FORM, after, []
+        return jid
+
+    def launch(self, pw):
+        def serve(r):
+            if r.request.method == "POST": self.posts.append(r.request.post_data_buffer)
+            body = self.after if r.request.method == "POST" else self.page
+            r.fulfill(content_type="text/html", status=200, body=body) if body else r.abort()
+        ctx = pw.chromium.launch().new_context(); ctx.route("**/*", serve); return ctx
+
+    def fill_now(self, jid, launch=None, keep=0.1):
+        with mock.patch.object(form_fill, "PAUSE", 250): return form_fill.apply_site("one", jid, launch or self.launch, keep=keep)
+
+    def form(self, jid, p="one"): return apply.rows(p)[jid]
+
+    def tell(self):
+        with mock.patch.object(bot, "start", lambda *a: mock.Mock(poll=lambda: None)): bot.forms("one", 1)
+        bot.WORK.clear()
+
+    def answer_all(self, jid):
+        for text in ("12 LPA", "Remote", "Yes"):
+            self.fill_now(jid); self.tell(); self.assertEqual(self.form(jid)["status"], "asking"); self.write(text)
+        self.fill_now(jid); self.tell(); self.assertEqual(self.form(jid)["status"], "review")
+
+    def test_site_shows_everything_then_submits_once_after_the_tap(self):
+        jid = self.site(); apply.request("one", jid); self.answer_all(jid)
+        card = "\n".join(m["text"] for m in SAID)
+        for want in ("One Test", "one@me.example", "r.pdf", "12 LPA", "Remote", "Gender", "left empty", "acme.example"): self.assertIn(want, card)
+        self.assertEqual(self.posts, []); self.assertEqual(s.load("one")["jobs"][jid]["status"], "wanted")
+        self.assertIn("expected salary", form_fill.saved("one")); self.assertFalse(any("agree" in k for k in form_fill.saved("one")))
+        b = self.buttons()["✅ Submit application"]; self.assertLessEqual(len(b.encode()), 64); self.press(b); self.press(b)
+        self.assertEqual(self.fill_now(jid), "applied"); self.assertEqual(len(self.posts), 1); self.assertIn(b"12+LPA", self.posts[0])
+        self.assertEqual(s.load("one")["jobs"][jid]["status"], "applied"); self.tell(); self.assertIn("🎉 Applied", SAID[-1]["text"])
+        with self.assertRaises(s.Refused): self.fill_now(jid)
+        with self.assertRaises(s.Refused): apply.request("one", jid)
+        self.press(b); self.assertIn("already applied", SAID[-1]["text"]); self.assertEqual(len(self.posts), 1)
+
+    def test_site_edit_or_changed_form_needs_a_new_tap(self):
+        jid = self.site(); apply.request("one", jid); self.answer_all(jid); old = self.buttons()["✅ Submit application"]
+        n = next(i for i, f in enumerate(self.form(jid)["fields"], 1) if f["label"] == "Expected salary")
+        self.write(f"{n} = 15 LPA"); self.press(old); self.assertIn("isn't ready", SAID[-1]["text"])
+        self.fill_now(jid); self.tell(); self.assertEqual((self.form(jid)["status"], self.posts), ("review", [])); self.assertIn("15 LPA", SAID[-1]["text"])
+        self.press(old); self.assertIn("changed", SAID[-1]["text"]); self.press(self.buttons()["✅ Submit application"])
+        self.page = self.FORM.replace("<label>Gender", "<label>Hobby<input name=h></label><label>Gender")       # the site changed after the tap
+        self.fill_now(jid); self.assertEqual((self.form(jid)["status"], self.posts), ("review", [])); self.assertIn("changed after", self.form(jid)["error"])
+        self.tell(); self.press(self.buttons()["✅ Submit application"]); self.fill_now(jid); self.assertEqual(len(self.posts), 1); self.assertIn(b"15+LPA", self.posts[0])
+
+    def test_site_unclear_result_is_never_retried(self):
+        jid = self.site("<form method=post><label>Name<input name=n></label><label>Email<input name=e></label><button>Send application</button></form>", "<p>Hello</p>")
+        with mock.patch.object(form_fill, "WAIT_RESULT", 3):
+            apply.request("one", jid); self.fill_now(jid); self.tell(); self.press(self.buttons()["✅ Submit application"]); self.assertEqual(self.fill_now(jid), "unknown")
+        self.tell(); self.assertIn("not sure", SAID[-1]["text"]); self.assertEqual(len(self.posts), 1)
+        for bad in (lambda: apply.request("one", jid), lambda: self.fill_now(jid)):
+            with self.assertRaises(s.Refused): bad()
+        self.press(self.buttons()["❌ It didn't"]); self.assertEqual(self.form(jid)["status"], "queued"); self.assertEqual(self.form(jid)["ok"], {})
+        self.fill_now(jid); self.assertEqual((self.form(jid)["status"], len(self.posts)), ("review", 1))
+        apply.update("one", jid, status="submitting"); apply.tidy("one"); self.assertEqual(self.form(jid)["status"], "unknown")      # a crash right after pressing
+        self.tell(); self.press(self.buttons()["✅ It arrived"]); self.assertEqual(s.load("one")["jobs"][jid]["status"], "applied")
+
+    def test_site_refuses_a_second_application_for_the_same_job(self):
+        jid = self.site(); b = bundle(); b["contacts"] = []; add = lambda title, url: jh.add("one", {**b, "jobs": [{**b["jobs"][0], "title": title, "url": url}]})["jobs"][0]
+        twin, copy, other = add("AI Engineer (Remote)", "https://boards.example/x?gh_jid=5"), add("Something", "https://www.acme.example/jobs/1/apply?utm_source=x"), add("Data Analyst", "https://acme.example/jobs/2")
+        with s.tx("one") as (d, log):
+            for i in (twin, copy, other): d["jobs"][i]["resume"] = d["jobs"][jid]["resume"]
+        jh.set_job("one", jid, "applied")
+        for i in (jid, twin, copy):
+            with self.assertRaisesRegex(s.Refused, "already applied"): apply.request("one", i)
+        self.assertIn("before", apply.request("one", other)["warn"])                                 # another job there is fine, with a note
+        self.assertNotEqual(apply.link("https://b.example/j?gh_jid=1"), apply.link("https://b.example/j?gh_jid=2"))
+
+    def test_site_and_email_count_as_one_application(self):
+        jid = self.site(); made = jh.add("one", bundle(application=True)); mid = made["messages"][0]
+        with s.tx("one") as (d, log): d["messages"][mid].update(application=True, subject="AI Engineer application - One Test")
+        jh.set_job("one", jid, "applied"); 
+        with s.tx("one") as (d, log): d["messages"][mid]["job"] = jid
+        m = s.load("one")["messages"][mid]
+        with self.assertRaisesRegex(s.Refused, "already applied"): s.approve("one", mid, s.digest(m, s.load("one")["contacts"][m["contact"]]), 0)
+        with s.tx("one") as (d, log): d["jobs"][jid]["status"] = "wanted"; d["messages"][mid].update(status="sent", sent_at=s.stamp(), job=None)
+        with self.assertRaisesRegex(s.Refused, "by email"): apply.request("one", jid)
+
+    def test_site_cover_letter_and_captcha(self):
+        page = "<form method=post><label>Name<input name=n></label><label>Email<input name=e></label><div><label>Resume *</label><input type=file name=r1></div><div><label>Cover Letter *</label><input type=file name=c1></div>%s<button>Submit</button></form>"
+        jid = self.site(page % ""); pdf = s.DATA / "one" / "jobs" / "c.pdf"; pdf.write_bytes(b"%PDF-1.4 c"); made = []
+        def cover(p, j):
+            made.append(j)
+            with s.tx(p) as (d, log): d["jobs"][j]["cover"] = pdf.relative_to(s.ROOT).as_posix()
+        apply.request("one", jid)
+        with mock.patch.object(worker, "cover", cover): self.fill_now(jid)
+        self.assertEqual((self.form(jid)["status"], made), ("review", [jid]), self.form(jid)); self.assertEqual([f["value"] for f in self.form(jid)["fields"]][2:], ["r.pdf", "c.pdf"])
+        self.tell(); self.assertTrue(any(f.endswith("c.pdf") for f in FILES)); self.press(self.buttons()["✅ Submit application"])
+        self.page = page % "<label>CAPTCHA *<input name=k></label>"; self.fill_now(jid); self.assertEqual((self.form(jid)["status"], self.posts), ("failed", [])); self.assertIn("robot", self.form(jid)["error"])
+
+    def test_site_is_off_unless_switched_on(self):
+        jid = self.site(); p = s.profile("one"); p["jobSearch"] = {}; s.write_json(s.DATA / "one" / "profile.json", p)
+        with self.assertRaises(s.Refused): apply.request("one", jid)
+        with self.assertRaises(s.Refused): self.fill_now(jid)
+        self.assertFalse(bot.fill_form("one", 1, jid)); self.write("/apply"); self.assertNotIn("Which form", SAID[-1]["text"])
+
+    def test_site_pages_refused_answers_and_apply_buttons(self):
+        two = """<div id=a><label>Name *<input id=n></label><label>Email<input></label><button onclick="a.remove();document.body.innerHTML='<form onsubmit=&quot;event.preventDefault();if(c.value.length<4){er.textContent=\\'City is not valid\\'}else{fetch(\\'/s\\',{method:\\'POST\\',body:c.value}).then(()=>document.body.textContent=\\'Application submitted\\')}&quot;><label>Favourite team *<input id=c></label><p id=er role=alert></p><button>Submit</button></form>'">Next</button></div>"""
+        jid = self.site("<h1>Job</h1><a href='/form'>Apply now</a>"); first = self.page; real = self.launch
+        def launch(pw):
+            ctx = real(pw); ctx.route("**/form", lambda r: r.fulfill(content_type="text/html", body=two)); return ctx
+        go = lambda: self.fill_now(jid, launch)
+        apply.request("one", jid); go(); self.tell(); self.press(self.buttons()["➡️ Correct, next page"]); go(); self.tell()
+        self.assertEqual((self.form(jid)["status"], self.form(jid)["page"]), ("asking", 2)); self.write("ab"); go(); self.tell(); self.press(self.buttons()["✅ Submit application"]); go(); self.tell()
+        self.assertEqual((self.form(jid)["status"], self.posts), ("review", [])); self.assertIn("not valid", self.form(jid)["error"])
+        self.write("1 = Falcons"); go(); self.tell(); self.press(self.buttons()["✅ Submit application"]); self.assertEqual(go(), "applied"); self.assertEqual(self.posts, [b"Falcons"])
+
+    def test_site_apply_button_cannot_send_by_itself(self):
+        jid = self.site("<h1>Job</h1><button onclick=\"fetch('/quick',{method:'POST'})\">Apply</button>", url="https://acme.example/jobs/9")
+        apply.request("one", jid); self.fill_now(jid, keep=1); self.assertEqual(self.posts, [])      # one-press Apply is held back
 
     def test_form_fill_never_submits(self):
         from playwright.sync_api import sync_playwright

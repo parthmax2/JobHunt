@@ -188,6 +188,89 @@ def check_sent(person):
     return s.record_sent(person, sorted(seen)) if seen else []
 
 
+# ---------- mail that needs the person (only for people who switched it on) ----------
+CODE = re.compile(r"\b(otp|one[- ]time|verification code|security code|login code|sign[- ]?in code|passcode|verify your (email|account))\b", re.I)
+DIGEST = re.compile(r"\b(jobs? (alert|for you|matching|recommend\w*|you may)|new jobs|recommended jobs|newsletter|webinar|unlock|% off|sale|digest|weekly|hiring now|apply now|premium)\b", re.I)
+WORK = re.compile(r"\b(application|applied|applying|candida\w+|role|position|opening|hiring|recruit\w*|interview|resume|cv|opportunity|offer)\b", re.I)
+KINDS = [("offer", re.compile(r"\b(offer letter|pleased to offer|extend (you )?an offer)\b", re.I)),
+         ("rejected", re.compile(r"unfortunately|regret to|not (be )?(moving|proceeding|progress\w*)|(other|another) candidate|not (been )?(selected|shortlisted)|position has been filled", re.I)),
+         ("interview", re.compile(r"\b(interview|schedule|availability|available (for|to)|calendly|assessment|coding (test|challenge)|take[- ]home|assignment|next (step|round)s?|shortlisted|(quick|intro\w*|phone|video) (call|chat))\b", re.I)),
+         ("received", re.compile(r"(received|got) your application|thank(s| you) for (applying|your (application|interest))|application (was |has been |is )?(received|submitted|sent)", re.I))]
+HIRING = re.compile(r"(greenhouse|lever|ashbyhq|workable|smartrecruiters|zohorecruit|keka|breezy|teamtailor|recruitee|personio|rippling|myworkday|icims|hackerrank|hackerearth|codility|calendly|wellfound|instahyre)\b", re.I)
+
+
+BOARDS = re.compile(r"(monster\w*|foundit|naukri|indeed|glassdoor|shine|timesjobs|ziprecruiter|internshala|hirist|iimjobs|apna|freshersworld|jooble|himalayas|jobalert\w*)[.\w-]*\.", re.I)      # their mails are mostly adverts
+
+
+def sort_mail(sender, subject, body, bulk, important):
+    """offer, interview, rejected, received, other, or None when it needs nobody. Decided here by plain rules: no mail goes to any AI."""
+    text = f"{subject}\n{body[:3000]}"
+    if CODE.search(subject) or CODE.search(body[:400]):
+        return None                                      # login codes are never repeated in a chat
+    system = HIRING.search(sender)
+    if not (bulk and not system) and not DIGEST.search(subject) and WORK.search(text):
+        kind = next((k for k, pat in KINDS if pat.search(subject if BOARDS.search(sender) else text)), None)
+        if kind == "interview" and re.search(r"(received|got) your application|thank(s| you) for (applying|your application)", text, re.I) and not re.search(r"interview|assessment|schedule|calendly|assignment", subject, re.I):
+            kind = "received"                            # 'we will contact you about next steps'
+        if kind:
+            return kind
+    return "other" if important and not bulk and not DIGEST.search(subject) else None
+
+
+def check_important(person):
+    """Read-only look at new inbox mail. Returns [{kind, from, subject, text, job}]. Nothing is marked as read."""
+    acc = account(person)
+    if not acc or s.profile(person).get("jobSearch", {}).get("mailAlerts") is not True:
+        return []
+    path, d, out = s.DATA / person / "mail_seen.json", s.load(person), []
+    seen = s.read_json(path, {})
+    known = {c["email"].lower() for c in d["contacts"].values() if c.get("email")}           # their answers are already reported
+    host = acc.get("imap", "imap.gmail.com")
+    box = imaplib.IMAP4_SSL(host, timeout=30)
+    try:
+        box.login(acc["address"], acc["app_password"])
+        box.select("INBOX", readonly=True)
+        era = str((box.response("UIDVALIDITY")[1] or [b""])[0])
+        last = seen.get("last", 0) if seen.get("era") == era else 0
+        find = lambda *q: {int(u) for u in (box.uid("SEARCH", *q)[1][0] or b"").split()}
+        new = sorted(u for u in find("SINCE", _since(s.now() - timedelta(days=3))) if u > last)[-60:]
+        try:
+            starred = find("X-GM-RAW", '"is:important newer_than:4d"') if new and "gmail" in host else set()
+        except imaplib.IMAP4.error:
+            starred = set()
+        for u in new:
+            got = box.uid("FETCH", str(u), "(BODY.PEEK[]<0.60000>)")[1]
+            if not got or not isinstance(got[0], tuple):
+                continue
+            msg = email.message_from_bytes(got[0][1], policy=email.policy.default)
+            name, addr = parseaddr(str(msg["From"] or ""))
+            if addr.lower() in known or addr.lower() == acc["address"].lower() or addr.lower().endswith(("@linkedin.com", ".linkedin.com")) or re.match(r"mailer-daemon|postmaster", addr, re.I):
+                continue
+            subject, body = " ".join(str(msg["Subject"] or "").split()), _text(msg) or " ".join(re.sub(r"<(style|script).*?</\1>|<[^>]+>", " ", _html(msg), flags=re.S | re.I).split())
+            kind = sort_mail(addr, subject, body, bool(msg["List-Unsubscribe"]), u in starred)
+            if kind:
+                where = s.plain(f"{name} {addr} {subject}")
+                job = next((i for i, j in d["jobs"].items() if len(s.plain(d["companies"][j["company"]]["name"])) > 3 and s.plain(d["companies"][j["company"]]["name"]) in where), None)
+                out.append({"kind": kind, "from": f"{name} <{addr}>" if name else addr, "subject": subject[:200], "text": " ".join(body.split())[:350] if kind != "other" else "", "job": job, "at": s.stamp()})
+    finally:
+        try:
+            box.logout()
+        except Exception:
+            pass
+    if new:
+        keep = [m for m in seen.get("mail", []) if (s.now() - s.parse(m["at"])).days < 14]
+        s.write_json(path, {"era": era, "last": max(new), "mail": (keep + out)[-60:]})
+    return out
+
+
+def _html(msg):
+    part = msg.get_body(preferencelist=("html",))
+    try:
+        return part.get_content() if part else ""
+    except (LookupError, UnicodeError):
+        return ""
+
+
 def check_replies(person):
     """Read-only inbox check for contacts who were emailed. Returns [(contact id, kind, text)].
     A reply counts when it comes from their address, or from anyone answering in the same conversation."""
@@ -235,6 +318,10 @@ def check_replies(person):
         with s.tx(person) as (d, log):
             d["contacts"][cid]["last_reply" if kind == "reply" else "closed_reason"] = \
                 text if kind == "reply" else "email bounced"
+            for m in d["messages"].values() if kind == "bounce" else ():      # it never arrived, so they have not applied
+                j = d["jobs"].get(m.get("job") or "")
+                if m["contact"] == cid and m["status"] == "sent" and j and j["status"] == "applied":
+                    j.update(status="wanted", applied_at=None, bounced=True)
             if cid in other:                         # someone else answered: the next email goes to them
                 d["contacts"][cid].update(email=other[cid], email_source="their reply", first_email=d["contacts"][cid]["email"])
     return found

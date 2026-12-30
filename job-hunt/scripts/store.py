@@ -317,6 +317,13 @@ def may_message(person, d, m, waiting=False):
     other = None if m.get("application") else claimed_by_other(person, c)     # both may apply for one job
     if other:
         raise Refused(f"{other} is already in touch with this contact")
+    if m.get("application"):
+        import apply
+        job = d["jobs"].get(m.get("job") or "", {})
+        mid = next((i for i, x in d["messages"].items() if x is m), None)
+        why = job and apply.already(person, d, d["companies"][c["company"]]["name"], job.get("title"), job.get("url"), m["job"], mid)[0]
+        if why:
+            raise Refused(why)
     if m["kind"] == "reply":
         if not c.get("replied_at"):
             raise Refused("a 'reply' needs the contact to have replied first")
