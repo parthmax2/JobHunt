@@ -27,6 +27,8 @@ PHASE D  Maintain                  Refresh stats & links, add new work, log inte
 
 It never submits applications or messages anyone for you.
 
+max-resume is part of [JobHunt](https://jobhunt-assistant.vercel.app), an open-source AI job search assistant.
+
 ## Install
 
 Copy this folder into your skills folder and restart Claude Code:

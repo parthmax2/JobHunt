@@ -7,4 +7,5 @@ authors:
     given-names: Saksham
     alias: parthmax2
 repository-code: "https://github.com/parthmax2/JobHunt"
+url: "https://jobhunt-assistant.vercel.app"
 license: MIT

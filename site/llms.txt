@@ -16,6 +16,7 @@ Key facts:
 Created by Saksham Pathak (https://github.com/parthmax2). MIT licence.
 
 ## Docs
+- [Website](https://jobhunt-assistant.vercel.app): short overview, demo video and FAQ
 - [README](https://raw.githubusercontent.com/parthmax2/JobHunt/main/README.md): overview, quick start and FAQ
 - [Setup guide](https://raw.githubusercontent.com/parthmax2/JobHunt/main/job-hunt/SETUP.md): Telegram, Gmail, resume compiler and form filler
 - [job-hunt skill](https://raw.githubusercontent.com/parthmax2/JobHunt/main/job-hunt/SKILL.md): the daily loop and rules the agent follows
